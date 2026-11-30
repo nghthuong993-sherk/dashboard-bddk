@@ -156,22 +156,34 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <label>Vùng <select id="fRegion"></select></label>
   <label>Tỉnh <select id="fUnit"></select></label>
   <span class="sp"></span>
-  <button id="bImport" class="pri" type="button">Nhập Excel</button>
-  <button id="bTemplate" type="button">Tải file mẫu</button>
+  <button id="bImport" class="pri adm" type="button">Nhập Excel</button>
+  <button id="bTemplate" class="adm" type="button">Tải file mẫu</button>
   <button id="bExport" type="button">Xuất Excel</button>
-  <button id="bSaveJson" type="button">Lưu JSON</button>
-  <button id="bLoadJson" type="button">Nạp JSON</button>
-  <button id="bCfg" type="button">Cấu hình</button>
+  <button id="bSaveJson" class="adm" type="button">Lưu JSON</button>
+  <button id="bLoadJson" class="adm" type="button">Nạp JSON</button>
+  <button id="bCfg" class="adm" type="button">Cấu hình</button>
+  <button id="bLogin" class="viewer" type="button" title="Đăng nhập quản trị">🔒 Quản trị</button>
+  <button id="bLogout" class="adm" type="button">Thoát quản trị</button>
   <input id="fileX" type="file" accept=".xlsx,.xls,.csv" hidden>
   <input id="fileJ" type="file" accept=".json" hidden>
 </div></div>
 
 <div class="wrap">
-  <div id="sampleNote" class="notice" hidden><b>Chất lượng: số thật T1–T11/2026.</b> Sản lượng, đơn giá, chi phí, doanh thu vẫn là DỮ LIỆU MẪU. Bấm <b>Nhập Excel</b> để nạp số thật (dùng <b>Tải file mẫu</b> để có đúng cột).</div>
+  <div id="sampleNote" class="notice" hidden><b>Chất lượng: số thật T1–T11/2026.</b> Sản lượng, đơn giá, chi phí, doanh thu vẫn là DỮ LIỆU MẪU.<span class="adm"> Bấm <b>Nhập Excel</b> để nạp số thật (dùng <b>Tải file mẫu</b> để có đúng cột).</span></div>
   <nav class="tabs" role="tablist" id="tabs"></nav>
   <main id="view"></main>
 </div>
 
+<dialog id="dlgLogin">
+  <form id="fLogin" method="dialog">
+    <h3 style="margin-top:0">Đăng nhập quản trị</h3>
+    <p style="font-size:13px;color:var(--muted);margin-top:0">Chế độ quản trị hiện thêm Nhập Excel, Cấu hình, Dữ liệu cần nhập và cho sửa bảng Hành động trên máy này.</p>
+    <label for="pwAdmin" style="font-size:13px">Mật khẩu</label><br>
+    <input id="pwAdmin" type="password" autocomplete="current-password" style="width:100%;margin:6px 0 4px">
+    <div id="pwMsg" style="font-size:12px;color:var(--bad);min-height:18px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pwCancel" type="button">Huỷ</button><button class="pri" type="submit">Đăng nhập</button></div>
+  </form>
+</dialog>
 <dialog id="dlgCfg">
   <h3 style="margin-top:0">Cấu hình đánh giá</h3>
   <div class="cfg">
@@ -731,6 +743,15 @@ const BASE=["SL","CP","THO"];
 const METRIC_HELP={SL:"Sản lượng đơn BDĐK hoàn tất (đơn)",DT_COPHI:"Doanh thu đơn lẻ có phí (đ)",DT_GOI:"Doanh thu gói/hợp đồng BDĐK (đ)",DT_BANKEM:"Doanh thu bán kèm (đ)",CP:"Chi phí: Target = định mức, Thực đạt = thực chi (đ)",THO:"Số thợ BDĐK: Target = định biên, Thực đạt = hiện có"};
 QC.forEach(q=>METRIC_HELP[q.key]=q.name+" ("+q.unit+"): Target = KPI, Thực đạt = kết quả");
 SVC.forEach(s=>METRIC_HELP[s.key]="Sản lượng nhóm "+s.name+" (đơn)");
+/* ===================== QUYỀN XEM / QUẢN TRỊ =====================
+   Người xem: chỉ xem kết quả, Xuất Excel, Trình chiếu; Hành động chỉ đọc.
+   Quản trị: đủ chức năng. Mật khẩu lưu dạng SHA-256 (đặt bằng doi-mat-khau.ps1).
+   Trang tĩnh nên đây là lớp giao diện; số mọi người cùng thấy chỉ đổi khi chủ repo đẩy bản mới. */
+const ADMIN_HASH="";
+const ADMIN_ONLY_TABS=new Set(["data"]);
+async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+let IS_ADMIN=!!ADMIN_HASH&&(()=>{try{return localStorage.getItem("bddk.admin")===ADMIN_HASH}catch(e){return false}})();
+function applyRole(){document.querySelectorAll(".adm").forEach(el=>el.hidden=!IS_ADMIN);document.querySelectorAll(".viewer").forEach(el=>el.hidden=IS_ADMIN)}
 const TABS=[["tong","Tổng quan"],["cl","Chất lượng"],["sl","Sản lượng & Đơn giá"],["dv","Cơ cấu dịch vụ"],["cp","Chi phí"],["dt","Doanh thu"],["tinh","Tỉnh"],["hd","Hành động"],["ppt","Trình chiếu (PPT)"],["data","Dữ liệu cần nhập"]];
 
 /* ===================== LƯU TRỮ ===================== */
@@ -994,9 +1015,9 @@ function vHD(){
   const opts=["Đang xử lý","Hoàn tất","Có nguy cơ trễ","Quá hạn"];
   const cnt={};items.forEach(o=>{const s=(ACTIONS[key(o)]||{}).st||"Đang xử lý";cnt[s]=(cnt[s]||0)+1});
   return `<div class="grid kpis">${opts.map(s=>`<div class="card kpi"><div class="lab">${s}</div><div class="val">${cnt[s]||0}</div></div>`).join("")}</div>
-  <div class="sec">HÀNH ĐỘNG <small>Tự sinh từ các chỉ tiêu KHÔNG ĐẠT · sửa trực tiếp, lưu trên máy này</small></div>
+  <div class="sec">HÀNH ĐỘNG <small>Tự sinh từ các chỉ tiêu KHÔNG ĐẠT · ${IS_ADMIN?"sửa trực tiếp, lưu trên máy này":"chỉ xem"}</small></div>
   <div class="tw"><table class="act"><thead><tr><th>#</th><th class="l">Chỉ tiêu</th><th class="l">Tỉnh</th><th class="l">KPI / Thực đạt</th><th class="l">Nguyên nhân</th><th class="l">Hành động</th><th class="l">Phụ trách</th><th class="l">Hạn</th><th class="l">Tình trạng</th></tr></thead><tbody>
-  ${items.map((o,i)=>{const a=ACTIONS[key(o)]||{};const kk=esc(key(o));return `<tr><td>${i+1}</td><td><b>${o.crit}</b></td><td>${o.x.name}</td><td>${o.t} / <b style="color:var(--bad)">${o.a}</b></td>
+  ${items.map((o,i)=>{const a=ACTIONS[key(o)]||{};const kk=esc(key(o));if(!IS_ADMIN)return `<tr><td>${i+1}</td><td><b>${o.crit}</b></td><td>${o.x.name}</td><td>${o.t} / <b style="color:var(--bad)">${o.a}</b></td><td>${esc(a.nn||"–")}</td><td>${esc(a.hd||SUGGEST[o.k]||"")}</td><td>${esc(a.pt||"–")}</td><td>${esc(a.han||"–")}</td><td><b>${esc(a.st||"Đang xử lý")}</b></td></tr>`;return `<tr><td>${i+1}</td><td><b>${o.crit}</b></td><td>${o.x.name}</td><td>${o.t} / <b style="color:var(--bad)">${o.a}</b></td>
    <td><textarea data-k="${kk}" data-f="nn" aria-label="Nguyên nhân">${esc(a.nn||"")}</textarea></td>
    <td><textarea data-k="${kk}" data-f="hd" aria-label="Hành động">${esc(a.hd||SUGGEST[o.k]||"")}</textarea></td>
    <td><input type="text" data-k="${kk}" data-f="pt" value="${esc(a.pt||"")}" aria-label="Phụ trách"></td>
@@ -1216,7 +1237,9 @@ function fillFilters(){
 }
 function render(){
   fillFilters();
-  $("#tabs").innerHTML=TABS.map(([k,v],i)=>`<button role="tab" type="button" data-t="${k}" aria-selected="${ST.tab===k}"><span>${i+1}</span>${v}</button>`).join("");
+  applyRole();
+  if(!IS_ADMIN&&ADMIN_ONLY_TABS.has(ST.tab))ST.tab="tong";
+  $("#tabs").innerHTML=TABS.filter(([k])=>IS_ADMIN||!ADMIN_ONLY_TABS.has(k)).map(([k,v],i)=>`<button role="tab" type="button" data-t="${k}" aria-selected="${ST.tab===k}"><span>${i+1}</span>${v}</button>`).join("");
   $("#perLabel").textContent=`Tháng ${ST.month}/${ST.year}`;
   $("#perSub").textContent=(ST.month===CFG.cur&&ST.year===2026?`Số liệu đến ngày ${CFG.day} · `:"")+scopeName();
   $("#sampleNote").hidden=!IS_SAMPLE;
@@ -1229,11 +1252,20 @@ $("#fYear").onchange=e=>{ST.year=+e.target.value;render()};
 $("#fMonth").onchange=e=>{ST.month=+e.target.value;render()};
 $("#fRegion").onchange=e=>{ST.region=e.target.value;ST.unit="ALL";render()};
 $("#fUnit").onchange=e=>{ST.unit=e.target.value;render()};
-$("#view").addEventListener("change",e=>{const el=e.target.closest("[data-k]");if(!el)return;const k=el.dataset.k;ACTIONS[k]=Object.assign({},ACTIONS[k],{[el.dataset.f]:el.value});LS.set("bddk.actions",ACTIONS);if(el.dataset.f==="st")render()});
+$("#view").addEventListener("change",e=>{const el=e.target.closest("[data-k]");if(!el||!IS_ADMIN)return;const k=el.dataset.k;ACTIONS[k]=Object.assign({},ACTIONS[k],{[el.dataset.f]:el.value});LS.set("bddk.actions",ACTIONS);if(el.dataset.f==="st")render()});
 
 /* ===================== NHẬP / XUẤT ===================== */
 const ALL_METRICS=new Set([...BASE,...DTG.map(g=>g.key),...QC.map(q=>q.key),...SVC.map(s=>s.key)]);
 const num=v=>{if(v===""||v==null)return null;if(typeof v==="number")return v;const s=String(v).trim().replace(/\s/g,"");const n=Number(s.includes(",")&&!s.includes(".")?s.replace(",","."):s.replace(/\.(?=\d{3}(\D|$))/g,"").replace(",","."));return isNaN(n)?null:n};
+$("#bLogin").onclick=()=>{$("#pwAdmin").value="";$("#pwMsg").textContent=ADMIN_HASH?"":"Chưa đặt mật khẩu quản trị. Chạy doi-mat-khau.ps1 trong thư mục trang rồi đẩy lên.";$("#dlgLogin").showModal()};
+$("#pwCancel").onclick=()=>$("#dlgLogin").close();
+$("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const pw=$("#pwAdmin").value;
+  if(!ADMIN_HASH){return}
+  let h="";try{h=await sha256("bddk-tb-dh|"+pw)}catch(err){$("#pwMsg").textContent="Trình duyệt không hỗ trợ kiểm tra mật khẩu.";return}
+  if(h!==ADMIN_HASH){$("#pwMsg").textContent="Sai mật khẩu. Thử lại.";return}
+  IS_ADMIN=true;try{localStorage.setItem("bddk.admin",h)}catch(err){}
+  $("#dlgLogin").close();render();toast("Đã vào chế độ quản trị")});
+$("#bLogout").onclick=()=>{IS_ADMIN=false;try{localStorage.removeItem("bddk.admin")}catch(e){}render();toast("Đã về chế độ xem")};
 $("#bImport").onclick=()=>$("#fileX").click();
 $("#fileX").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";
   if(!window.XLSX){toast("Không tải được thư viện đọc Excel. Kiểm tra kết nối mạng.");return}
