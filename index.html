@@ -152,7 +152,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <div class="bar"><div class="wrap">
   <label>Năm <select id="fYear"></select></label>
-  <label>Tháng <select id="fMonth"></select></label>
+  <label>Kỳ <select id="fMonth"></select></label>
   <label>Vùng <select id="fRegion"></select></label>
   <label>Tỉnh <select id="fUnit"></select></label>
   <span class="sp"></span>
@@ -808,7 +808,24 @@ const unitBy=c=>UNITS.find(u=>u.code===c);
 function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 function scopeUnits(){return UNITS.filter(u=>(ST.region==="ALL"||u.region===ST.region)&&(ST.unit==="ALL"||u.code===ST.unit))}
 function scopeName(){if(ST.unit!=="ALL")return unitBy(ST.unit).name;if(ST.region!=="ALL")return REGIONS[ST.region];return"Tổng 2 vùng"}
-function get(y,m,c,k){return DATA.rows[`${y}|${m}|${c}|${k}`]}
+/* ===================== KỲ XEM: tháng (số 1–12), quý ("Q1"–"Q4"), cả năm ("Y") =====================
+   Quý / năm = lũy kế các tháng trong kỳ, tính đến tháng hiện hành (Cấu hình); tháng hiện hành được quy đổi cả tháng theo số ngày.
+   Chất lượng: tỷ lệ = 1 − Σlỗi/Σđơn, điểm = bình quân theo số đơn; số thợ: bình quân các tháng. */
+const isPer=m=>typeof m==="string";
+function monthsOf(m,y=ST.year){if(!isPer(m))return[m];const all=m==="Y"?[1,2,3,4,5,6,7,8,9,10,11,12]:[1,2,3].map(i=>(+m[1]-1)*3+i);return y===2026?all.filter(i=>i<=CFG.cur):all}
+function endM(m){const a=monthsOf(m);return a.length?a[a.length-1]:(isPer(m)?(m==="Y"?12:+m[1]*3):m)}
+function perLbl(m,y=ST.year){if(!isPer(m))return`Tháng ${m}/${y}`;const a=monthsOf(m,y);const rg=a.length?` (T${a[0]}–T${a[a.length-1]})`:"";return(m==="Y"?`Năm ${y}`:`Quý ${m[1]}/${y}`)+rg}
+function perShort(m){return isPer(m)?(m==="Y"?"năm":"Q"+m[1]):"T"+m}
+function getRaw(y,m,c,k){return DATA.rows[`${y}|${m}|${c}|${k}`]}
+function get(y,m,c,k){
+  if(!isPer(m))return getRaw(y,m,c,k);
+  const rs=monthsOf(m,y).map(i=>[i,getRaw(y,i,c,k)]).filter(x=>x[1]);if(!rs.length)return undefined;
+  if(k.startsWith("Q_")){const q=QC.find(x=>x.key===k)||{};const ok=rs.filter(x=>x[1][1]!=null);if(!ok.length)return[rs[0][1][0],null];
+    const w=r=>r[2]||1;let W=0,T=0,A=0,N=0,B=0,cnt=true;for(const[,r]of ok){W+=w(r);T+=(r[0]??0)*w(r);A+=r[1]*w(r);if(r[2]!=null&&r[3]!=null){N+=r[2];B+=r[3]}else cnt=false}
+    return[T/W,(!q.score&&cnt&&N)?(1-B/N)*100:A/W,cnt?N:null,cnt?B:null]}
+  if(k==="THO"){const av=i=>{const v=rs.map(x=>x[1][i]).filter(v=>v!=null);return v.length?v.reduce((a,b)=>a+ +b,0)/v.length:null};return[av(0),av(1)]}
+  let T=null,A=null;for(const[i,r]of rs){if(r[0]!=null)T=(T||0)+ +r[0];if(r[1]!=null)A=(A||0)+(i===CFG.cur&&y===2026?r[1]*30/Math.max(1,CFG.day):+r[1])}
+  return[T,A]}
 function sum(units,m,k,y=ST.year){let t=null,a=null;for(const u of units){const r=get(y,m,u.code,k);if(!r)continue;if(r[0]!=null)t=(t||0)+ +r[0];if(r[1]!=null)a=(a||0)+ +r[1]}return [t,a]}
 function dtSum(units,m){let t=null,a=null;for(const g of DTG){const r=sum(units,m,g.key);if(r[0]!=null)t=(t||0)+r[0];if(r[1]!=null)a=(a||0)+r[1]}return[t,a]}
 function qAgg(units,m,q){
@@ -881,7 +898,7 @@ function kpiCard(lab,val,unit,tg,r,ok,extra="",okTxt,badTxt){
   <div class="foot">${pill(ok,okTxt,badTxt)}<b>${fP(r)}</b></div></div>`;
 }
 function vTong(){
-  const u=scopeUnits(),m=ST.month,S=summary(u,m),P=m>1?summary(u,m-1):null;
+  const u=scopeUnits(),m=ST.month,S=summary(u,m),P=!isPer(m)&&m>1?summary(u,m-1):null;
   const mom=P&&P.sl[1]?(S.slP/P.sl[1]-1):null;
   const fields=[
     ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null,"Đạt khi 100% tiêu chí đạt"],
@@ -892,13 +909,13 @@ function vTong(){
   const nOk=fields.filter(f=>f[5]).length;
   return `<div class="grid kpis">
    ${kpiCard("Chất lượng",`${S.qOkN}/${S.qN}`,"tiêu chí đạt",`Bộ ${QC.length} tiêu chí BDĐK`,S.rQ,S.qN?S.qOkN===S.qN:null)}
-   ${kpiCard("Sản lượng",fN(S.slP),"đơn",`Target cả tháng: ${fN(S.sl[0])}`,S.rSL,okNorm(S.rSL),mom==null?"":`<div class="tg">${mom>=0?"+":""}${fP(mom)} so tháng trước</div>`)}
+   ${kpiCard("Sản lượng",fN(S.slP),"đơn",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fN(S.sl[0])}`,S.rSL,okNorm(S.rSL),mom==null?"":`<div class="tg">${mom>=0?"+":""}${fP(mom)} so tháng trước</div>`)}
    ${kpiCard("Đơn giá TB",fN(S.dgA)+"đ","/đơn",`Target: ${fN(S.dgT)}đ`,S.rDG,okNorm(S.rDG))}
    ${kpiCard("Chi phí",fM(S.cp[1]),"",`Định mức: ${fM(S.cp[0])}`,S.rCP,S.rCP==null?null:S.rCP<=1,"","TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC")}
-   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target cả tháng: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT))}
+   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT))}
   </div>
-  <div class="sec">BẢNG TỔNG HỢP 5 LĨNH VỰC <small>${scopeName()} · Tháng ${m}/${ST.year} · ${nOk}/5 lĩnh vực ĐẠT${m===CFG.cur?` · số liệu đến ngày ${CFG.day}`:""}</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Lĩnh vực</th><th>Target (cả tháng)</th><th>Thực đạt hiện tại</th><th>Lũy kế cuối tháng (dự kiến)</th><th>Tỷ lệ dự kiến đạt</th><th>Đánh giá</th></tr></thead><tbody>
+  <div class="sec">BẢNG TỔNG HỢP 5 LĨNH VỰC <small>${scopeName()} · ${perLbl(m)} · ${nOk}/5 lĩnh vực ĐẠT${m===CFG.cur?` · số liệu đến ngày ${CFG.day}`:isPer(m)&&monthsOf(m).includes(CFG.cur)?` · T${CFG.cur} quy đổi cả tháng`:""}</small></div>
+  <div class="tw"><table><thead><tr><th class="l">Lĩnh vực</th><th>Target (${isPer(m)?"lũy kế":"cả tháng"})</th><th>Thực đạt hiện tại</th><th>Lũy kế cuối tháng (dự kiến)</th><th>Tỷ lệ dự kiến đạt</th><th>Đánh giá</th></tr></thead><tbody>
   ${fields.map(f=>`<tr><td class="l"><b>${f[0]}</b><div class="code">${f[6]}</div></td><td>${f[1]}</td><td>${f[2]}</td><td>${f[3]}</td><td><b>${fP(f[4])}</b></td><td>${pill(f[5])}</td></tr>`).join("")}
   </tbody></table></div>
   <div class="grid two" style="margin-top:12px">
@@ -942,7 +959,7 @@ function vSL(){
    ${kpiCard("Năng suất thợ",fD(ns,1),"đơn/thợ/ngày",`Định mức ${fD(CFG.prod,1)} · ${fN(tho[1])}/${fN(tho[0])} thợ`,ns?ns/CFG.prod:null,ns?ns>=CFG.prod:null)}
   </div>
   <div class="grid two" style="margin-top:12px">
-   <div class="card"><h3>Sản lượng theo tỉnh</h3><div class="sub">Tháng ${m}/${ST.year} · dự kiến cuối tháng so target</div>${barH(bars)}</div>
+   <div class="card"><h3>Sản lượng theo tỉnh</h3><div class="sub">${perLbl(m)} · dự kiến cuối tháng so target</div>${barH(bars)}</div>
    <div class="card"><h3>Xu hướng đơn giá TB</h3><div class="sub">12 tháng · ${scopeName()}</div>${lineChart([{name:"Đơn giá thực đạt",color:"var(--c3)",area:1,data:M12(i=>{const s=summary(u,i);return s.dgA})},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>summary(u,i).dgT)}],{fmt:v=>fN(v/1000)+"k"})}</div>
   </div>
   <div class="sec">CHI TIẾT THEO TỈNH</div>
@@ -959,7 +976,7 @@ function vDV(){
   const u=scopeUnits(),m=ST.month;const cols=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)"];
   const tot=SVC.map(s=>sum(u,m,s.key));const all=tot.reduce((a,r)=>a+(r[1]||0),0);
   return `<div class="grid two">
-   <div class="card"><h3>Sản lượng theo nhóm dịch vụ</h3><div class="sub">Tháng ${m}/${ST.year} · ${scopeName()}</div>${barH(SVC.map((s,i)=>({name:s.name,a:proj(m,tot[i][1]),t:tot[i][0],ok:okNorm(rate(tot[i][0],proj(m,tot[i][1])))})))}</div>
+   <div class="card"><h3>Sản lượng theo nhóm dịch vụ</h3><div class="sub">${perLbl(m)} · ${scopeName()}</div>${barH(SVC.map((s,i)=>({name:s.name,a:proj(m,tot[i][1]),t:tot[i][0],ok:okNorm(rate(tot[i][0],proj(m,tot[i][1])))})))}</div>
    <div class="card"><h3>Cơ cấu sản lượng 12 tháng</h3><div class="sub">Theo 6 nhóm của báo cáo doanh thu</div>${stackBar(M12(i=>"T"+i),SVC.map((s,i)=>({name:s.name,color:cols[i],data:M12(k=>sum(u,k,s.key)[1])}))).replace(/>([\d.,]+ (tỷ|tr)|[\d.]+đ)</g,(x)=>x)}</div>
   </div>
   <div class="sec">CƠ CẤU THEO TỈNH <small>đơn thực đạt · tỷ trọng trong tổng</small></div>
@@ -989,7 +1006,7 @@ function vDT(){
    ${DTG.map(g=>{const r=sum(u,m,g.key);const p=proj(m,r[1]);const x=rate(r[0],p);return kpiCard(g.name,fM(p),"",`Target: ${fM(r[0])}`,x,okNorm(x))}).join("")}</div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Doanh thu theo nhóm, 12 tháng</h3><div class="sub">${scopeName()}</div>${stackBar(M12(i=>"T"+i),DTG.map((g,i)=>({name:g.name,color:cols[i],data:M12(k=>sum(u,k,g.key)[1])})))}</div>
-   <div class="card"><h3>Doanh thu theo tỉnh</h3><div class="sub">Tháng ${m}/${ST.year} · dự kiến cuối tháng</div>${barH(u.map(x=>{const r=dtSum([x],m);const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}}),{fmt:fM})}</div>
+   <div class="card"><h3>Doanh thu theo tỉnh</h3><div class="sub">${perLbl(m)} · dự kiến cuối tháng</div>${barH(u.map(x=>{const r=dtSum([x],m);const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}}),{fmt:fM})}</div>
   </div>
   <div class="sec">DOANH THU THEO TỈNH</div>
   ${unitTable(DTG.map(g=>({h:g.name,f:(us,m)=>{const r=sum(us,m,g.key);return `<td>${fM(r[1])} <span class="code">/ ${fM(r[0])}</span></td>`}})).concat([
@@ -1073,11 +1090,11 @@ function unitRows(f){/* dòng tổng phạm vi, dòng vùng, dòng tỉnh */
 }
 function rowStyle(kind,c){return kind==="u"?c:Object.assign({},c,{b:true,f:c.f||(kind==="tot"?"DCE8F7":"EEF4FB")})}
 function buildDeck(m){
-  const U=scopeUnits(),S=summary(U,m),Y=ST.year;const scope=ST.region==="ALL"&&ST.unit==="ALL"?"VÙNG TRUNG BỘ & DUYÊN HẢI":scopeName().toUpperCase();
+  const U=scopeUnits(),S=summary(U,m),Y=ST.year,mE=endM(m),PL=perLbl(m).toUpperCase(),mT=perShort(m);const scope=ST.region==="ALL"&&ST.unit==="ALL"?"VÙNG TRUNG BỘ & DUYÊN HẢI":scopeName().toUpperCase();
   const sampleNote="(*) "+SD_SOURCE+(IS_SAMPLE?" Chưa có số chi phí, số thợ.":"");
   const slides=[];
   const sections=["1. TỔNG QUAN 5 LĨNH VỰC","2. CHẤT LƯỢNG DỊCH VỤ","3. SẢN LƯỢNG & DOANH THU","4. CHI PHÍ & NĂNG SUẤT","5. XẾP HẠNG & HÀNH ĐỘNG"];
-  slides.push({cover:true,title:`KẾT QUẢ DỊCH VỤ BDĐK THÁNG ${m}/${Y}`,sub:`${scope} · MANG LẠI SỰ AN TÂM TRỌN GÓI CHO KHÁCH HÀNG`,agenda:sections});
+  slides.push({cover:true,title:`KẾT QUẢ DỊCH VỤ BDĐK ${PL}`,sub:`${scope} · MANG LẠI SỰ AN TÂM TRỌN GÓI CHO KHÁCH HÀNG`,agenda:sections});
   /* 1. Tổng quan */
   const f5=[
     ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null],
@@ -1085,10 +1102,10 @@ function buildDeck(m){
     ["ĐƠN GIÁ TRUNG BÌNH",fN(S.dgT)+"đ",fN(S.dgA)+"đ",fN(S.dgA)+"đ",S.rDG,okNorm(S.rDG)],
     ["CHI PHÍ (đảo chiều)",fM(S.cp[0]),fM(S.cp[1]),fM(S.cp[1]),S.rCP,S.rCP==null?null:S.rCP<=1],
     ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT)]];
-  const pvM=Array.from({length:m},(_,i)=>qAgg(U,i+1,QC[0]));
+  const pvM=Array.from({length:mE},(_,i)=>qAgg(U,i+1,QC[0]));
   const bad=S.qs.filter(o=>o.ok===false);
   const ranked=U.map(x=>({x,sc:score(summary([x],m))})).sort((a,b)=>b.sc-a.sc);
-  slides.push({sec:sections[0]+` – THÁNG ${m}/${Y}`,note:sampleNote,panels:[
+  slides.push({sec:sections[0]+` – ${PL}`,note:sampleNote,panels:[
     {x:18,y:97,w:924,h:182,label:"1.1 KẾT QUẢ 5 LĨNH VỰC",table:{fs:12,fill:1,cols:[{h:"Lĩnh vực",w:200,a:"left"},{h:"Target cả tháng",w:130},{h:"Thực đạt hiện tại",w:130},{h:"Dự kiến cuối tháng",w:140},{h:"Tỷ lệ dự kiến",w:110},{h:"Đánh giá",w:185}],
       rows:f5.map(r=>[cellT(r[0],{b:true,c:PAL.head,a:"left"}),cellT(r[1]),cellT(r[2]),cellT(r[3]),cellT(fP(r[4]),{b:true}),okC(r[0].startsWith("CHI PHÍ")?evalTxt(r[5],"TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC"):evalTxt(r[5]),r[5])])}},
     {x:18,y:300,w:619,h:205,label:"1.2 SAO PHỤC VỤ THEO THÁNG (điểm)",chart:{type:"line",labels:pvM.map((_,i)=>"T"+(i+1)),series:[{name:"Thực đạt",values:pvM.map(v=>v[1]==null?null:+v[1].toFixed(2)),color:PAL.hdr},{name:"KPI",values:pvM.map(v=>v[0]==null?null:+v[0].toFixed(2)),color:PAL.yel}],dec:2}},
@@ -1099,27 +1116,27 @@ function buildDeck(m){
       ranked.length>1?`Dẫn đầu: ${ranked[0].x.name}; cần can thiệp: ${ranked[ranked.length-1].x.name}.`:`Điểm hiệu quả: ${ranked[0]?.sc??"–"}/100.`]}]});
   /* 2. Chất lượng – theo tiêu chí */
   const qRows=QC.map(q=>{const cur=qAgg(U,m,q);const ok=qOk(q,cur[0],cur[1]);
-    const hist=[];for(let i=1;i<=m;i++){const v=qAgg(U,i,q)[1];if(v!=null)hist.push(v)}
+    const hist=[];for(let i=1;i<=mE;i++){const v=qAgg(U,i,q)[1];if(v!=null)hist.push(v)}
     const bq=hist.length?hist.reduce((a,b)=>a+b,0)/hist.length:null;
     const fails=U.filter(x=>{const r=qAgg([x],m,q);return qOk(q,r[0],r[1])===false}).map(x=>{const r=qAgg([x],m,q);return `${x.name} (${fQ(q,r[1])})`});
     return[cellT(q.name,{b:true,c:PAL.head,a:"left"}),cellT(fQ(q,bq),{a:"center",b:true}),cellT(fQ(q,cur[0]),{a:"center",b:true,c:PAL.hdr}),okC(fQ(q,cur[1]),ok),
       cellT(cur[1]==null?"Chưa đo trong tháng":fails.length?fails.join(", "):"Tất cả đạt",{a:"left",c:fails.length?PAL.red:PAL.muted}),cellT(ok===false||fails.length?SUGGEST[q.key]:"Duy trì",{a:"left"})]});
-  slides.push({sec:sections[1]+` – THÁNG ${m}/${Y}`,note:"Ô đỏ: chưa đạt KPI tháng · Ô xanh: đạt · BQ = bình quân các tháng có số từ T1. Nguồn: "+Q_SOURCE,panels:[
-    {x:18,y:97,w:924,h:410,label:`2.1 KPI THÁNG ${m} & VIỆC CẦN TRIỂN KHAI`,table:{fs:10,cols:[{h:"Chỉ tiêu",w:140,a:"left"},{h:`BQ T1–T${m}`,w:80},{h:`KPI T${m}`,w:75},{h:`Thực đạt T${m}`,w:85},{h:"Tỉnh chưa đạt",w:235,a:"left"},{h:"Việc cần triển khai",w:280,a:"left"}],rows:qRows}}]});
+  slides.push({sec:sections[1]+` – ${PL}`,note:"Ô đỏ: chưa đạt KPI tháng · Ô xanh: đạt · BQ = bình quân các tháng có số từ T1. Nguồn: "+Q_SOURCE,panels:[
+    {x:18,y:97,w:924,h:410,label:`2.1 KPI ${PL} & VIỆC CẦN TRIỂN KHAI`,table:{fs:10,cols:[{h:"Chỉ tiêu",w:140,a:"left"},{h:`BQ T1–T${mE}`,w:80},{h:`KPI ${mT}`,w:75},{h:`Thực đạt ${mT}`,w:85},{h:"Tỉnh chưa đạt",w:235,a:"left"},{h:"Việc cần triển khai",w:280,a:"left"}],rows:qRows}}]});
   /* 2. Chất lượng – ma trận tỉnh */
   const mRows=unitRows(r=>{let n=0,k=0;const cs=QC.map(q=>{const v=qAgg(r.us,m,q);const ok=qOk(q,v[0],v[1]);if(ok!=null){n++;if(ok)k++}return okC(fQ(q,v[1]),ok,{b:r.kind!=="u"})});
     return[rowStyle(r.kind,cellT(r.name,{b:true,c:PAL.head,a:"left"})),...cs,rowStyle(r.kind,okC(`${k}/${n} ĐẠT`,n?k===n:null))]});
-  slides.push({sec:`2. CHẤT LƯỢNG THEO TỈNH – THÁNG ${m}/${Y}`,note:"KPI tháng: "+QC.map(q=>`${q.name} ${fQ(q,qAgg(U,m,q)[0])}`).join(" · "),panels:[
+  slides.push({sec:`2. CHẤT LƯỢNG THEO TỈNH – ${PL}`,note:"KPI tháng: "+QC.map(q=>`${q.name} ${fQ(q,qAgg(U,m,q)[0])}`).join(" · "),panels:[
     {x:18,y:97,w:924,h:410,label:"2.2 KẾT QUẢ TỪNG TIÊU CHÍ THEO TỈNH",table:{fs:11,fill:1,cols:[{h:"Vùng / Tỉnh",w:155,a:"left"},...QC.map(q=>({h:q.name,w:103})),{h:"Đánh giá chung",w:122}],rows:mRows}}]});
   /* 3. Sản lượng & doanh thu */
   const sRows=unitRows(r=>{const s=summary(r.us,m);return[cellT(r.name,{b:true,c:PAL.head,a:"left"}),cellT(fN(s.sl[0])),cellT(fN(s.sl[1])),cellT(fN(s.slP)),okC(fP(s.rSL),okNorm(s.rSL)),cellT(fN(s.dgA)+"đ"),cellT(fN((s.dtP||0)/1e6)),cellT(fN((s.dt[0]||0)/1e6)),okC(fP(s.rDT),okNorm(s.rDT))].map(c=>rowStyle(r.kind,c))});
   const slU=U.map(x=>({x,s:summary([x],m)})).filter(o=>o.s.slP!=null);const slTop=[...slU].sort((a,b)=>b.s.slP-a.s.slP)[0],slLow=[...slU].sort((a,b)=>(a.s.rSL??9)-(b.s.rSL??9))[0];
   const slHi=slU.length>1?[`Sản lượng lớn nhất: ${slTop.x.name} (${fN(slTop.s.slP)} đơn dự kiến).`,`Tỷ lệ đạt thấp nhất: ${slLow.x.name} (${fP(slLow.s.rSL)}).`]:[];
-  const slReg=Object.keys(REGIONS).filter(r=>U.some(u=>u.region===r)).map((r,i)=>({name:REGIONS[r],color:[PAL.hdr,"9DC3E6"][i],values:Array.from({length:m},(_,k)=>sum(U.filter(u=>u.region===r),k+1,"SL")[1]||0)}));
-  slides.push({sec:sections[2]+` – THÁNG ${m}/${Y}`,note:sampleNote,panels:[
+  const slReg=Object.keys(REGIONS).filter(r=>U.some(u=>u.region===r)).map((r,i)=>({name:REGIONS[r],color:[PAL.hdr,"9DC3E6"][i],values:Array.from({length:mE},(_,k)=>sum(U.filter(u=>u.region===r),k+1,"SL")[1]||0)}));
+  slides.push({sec:sections[2]+` – ${PL}`,note:sampleNote,panels:[
     {x:18,y:97,w:924,h:410,label:"3.1 SẢN LƯỢNG & DOANH THU THEO TỈNH (đơn · doanh thu triệu đồng)",table:{fs:11,fill:1,cols:[{h:"Tỉnh",w:150,a:"left"},{h:"Target SL",w:90},{h:"Thực đạt",w:90},{h:"Dự kiến",w:90},{h:"% SL",w:80},{h:"Đơn giá TB",w:105},{h:"DT dự kiến",w:105},{h:"Target DT",w:95},{h:"% DT",w:90}],rows:sRows}}]});
-  slides.push({sec:`3. XU HƯỚNG SẢN LƯỢNG T1–T${m}/${Y}`,note:sampleNote,panels:[
-    {x:18,y:97,w:619,h:408,label:"3.2 SẢN LƯỢNG THEO THÁNG (đơn)",chart:{type:"bar",labels:Array.from({length:m},(_,i)=>"T"+(i+1)),series:slReg}},
+  slides.push({sec:`3. XU HƯỚNG SẢN LƯỢNG T1–T${mE}/${Y}`,note:sampleNote,panels:[
+    {x:18,y:97,w:619,h:408,label:"3.2 SẢN LƯỢNG THEO THÁNG (đơn)",chart:{type:"bar",labels:Array.from({length:mE},(_,i)=>"T"+(i+1)),series:slReg}},
     {x:655,y:97,w:287,h:408,label:"3.3 CẦN NẮM",bullets:[...slHi,
       `${U.filter(x=>okNorm(summary([x],m).rSL)===false).length}/${U.length} tỉnh dự kiến chưa đạt sản lượng.`,
       `Đơn giá TB ${fN(S.dgA)}đ so target ${fN(S.dgT)}đ.`,
@@ -1127,11 +1144,11 @@ function buildDeck(m){
   /* 4. Chi phí & năng suất */
   const cRows=unitRows(r=>{const c=sum(r.us,m,"CP"),s=sum(r.us,m,"SL"),t=sum(r.us,m,"THO");const x=rate(c[0],c[1]);const ns=t[1]?proj(m,s[1])/t[1]/26:null;
     return[cellT(r.name,{b:true,c:PAL.head,a:"left"}),cellT(fM(c[0])),cellT(fM(c[1])),okC(fP(x),x==null?null:x<=1),cellT(c[0]!=null&&c[1]!=null?fM(c[1]-c[0]):"–"),cellT(fN(s[1]?c[1]/s[1]:null)+"đ"),cellT(`${fN(t[1])} / ${fN(t[0])}`),okC(fD(ns,1),ns==null?null:ns>=CFG.prod)].map(cc=>rowStyle(r.kind,cc))});
-  slides.push({sec:sections[3]+` – THÁNG ${m}/${Y}`,note:(sampleNote?sampleNote+" ":"")+`Chi phí: thực chi ≤ định mức là ĐẠT. Năng suất: đơn/thợ/ngày, định mức ${fD(CFG.prod,1)}.`,panels:[
+  slides.push({sec:sections[3]+` – ${PL}`,note:(sampleNote?sampleNote+" ":"")+`Chi phí: thực chi ≤ định mức là ĐẠT. Năng suất: đơn/thợ/ngày, định mức ${fD(CFG.prod,1)}.`,panels:[
     {x:18,y:97,w:924,h:410,label:"4.1 CHI PHÍ & NĂNG SUẤT THEO TỈNH",table:{fs:11,fill:1,cols:[{h:"Tỉnh",w:165,a:"left"},{h:"Định mức",w:105},{h:"Thực chi",w:105},{h:"% kiểm soát",w:95},{h:"Chênh lệch",w:105},{h:"Chi phí/đơn",w:105},{h:"Thợ có / định biên",w:115},{h:"Năng suất",w:100}],rows:cRows}}]});
   /* 5. Xếp hạng & hành động */
   const acts=actionItems(m);const shown=acts.slice(0,9);
-  slides.push({sec:sections[4]+` – THÁNG ${m}/${Y}`,note:sampleNote,panels:[
+  slides.push({sec:sections[4]+` – ${PL}`,note:sampleNote,panels:[
     {x:18,y:97,w:380,h:408,label:"5.1 XẾP HẠNG TỈNH",table:{fs:11,fill:1,cols:[{h:"#",w:30},{h:"Tỉnh",w:130,a:"left"},{h:"Điểm",w:55},{h:"Chất lượng",w:65},{h:"Trạng thái",w:71}],
       rows:ranked.map((o,i)=>{const s=summary([o.x],m);return[cellT(i+1,{a:"center"}),cellT(o.x.name,{b:true,c:PAL.head,a:"left"}),cellT(o.sc,{b:true,a:"center"}),okC(`${s.qOkN}/${s.qN}`,s.qN?s.qOkN===s.qN:null),okC(o.sc>=85?"TỐT":o.sc>=75?"THEO DÕI":"CAN THIỆP",o.sc>=85?true:o.sc>=75?null:false)]})}},
     {x:416,y:97,w:526,h:408,label:`5.2 HÀNH ĐỘNG (${acts.length} việc${acts.length>shown.length?`, hiện ${shown.length}`:""})`,table:{fs:9,cols:[{h:"Chỉ tiêu",w:100,a:"left"},{h:"Tỉnh",w:85,a:"left"},{h:"KPI / Thực đạt",w:75},{h:"Hành động",w:170,a:"left"},{h:"Tình trạng",w:67}],
@@ -1167,7 +1184,7 @@ function htmlChart(c,W=580,H=160){
 function vPPT(){
   const m=ST.month,deck=buildDeck(m);
   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-   <div><h3>Bộ slide tổng quan tháng ${m}/${ST.year}</h3><div class="sub" style="margin:0">${deck.length} slide · ${scopeName()} · theo form "KH triển khai BDĐK". Đổi tháng, vùng, tỉnh ở thanh lọc phía trên.</div></div>
+   <div><h3>Bộ slide tổng quan ${perLbl(m).toLowerCase()}</h3><div class="sub" style="margin:0">${deck.length} slide · ${scopeName()} · theo form "KH triển khai BDĐK". Đổi tháng, vùng, tỉnh ở thanh lọc phía trên.</div></div>
    <button class="pri" type="button" data-act="ppt">Tải PowerPoint tháng ${m}</button></div>
   <div class="deck">${deck.map((s,i)=>`<div class="slw"><div class="sls">${htmlSlide(s,i)}</div></div>`).join("")}</div>`;
 }
@@ -1224,7 +1241,7 @@ async function exportPPT(asBase64){
     sl.addText(String(idx+1),{x:I(915),y:I(512),w:I(30),h:I(18),fontFace:F,fontSize:9,color:PAL.muted,align:"right",margin:0,isTextBox:true});
   });
   if(asBase64)return pres.write({outputType:"base64"});
-  await pres.writeFile({fileName:`BDDK TB-DH - Tong quan T${m}-${ST.year}.pptx`});
+  await pres.writeFile({fileName:`BDDK TB-DH - Tong quan ${isPer(m)?(m==="Y"?"Ca nam":m):"T"+m}-${ST.year}.pptx`});
   toast("Đã tạo file PowerPoint");
 }
 document.getElementById("view").addEventListener("click",e=>{if(e.target.closest("[data-act=ppt]"))exportPPT(false)});
@@ -1234,8 +1251,9 @@ const VIEWS={tong:vTong,cl:vCL,sl:vSL,dv:vDV,cp:vCP,dt:vDT,tinh:vTinh,hd:vHD,ppt
 function fillFilters(){
   const years=[...new Set(Object.keys(DATA.rows).map(k=>+k.split("|")[0]))].sort();if(!years.includes(ST.year))ST.year=years[years.length-1]||2026;
   $("#fYear").innerHTML=years.map(y=>`<option ${y===ST.year?"selected":""}>${y}</option>`).join("");
-  const ms=monthsWithData();if(!ms.includes(ST.month))ST.month=ms[ms.length-1]||1;
-  $("#fMonth").innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}" ${i+1===ST.month?"selected":""} ${ms.includes(i+1)?"":"disabled"}>Tháng ${i+1}${ms.includes(i+1)?"":" (chưa có)"}</option>`).join("");
+  const ms=monthsWithData();const has=p=>(isPer(p)?monthsOf(p):[p]).some(i=>ms.includes(i));if(!has(ST.month))ST.month=ms[ms.length-1]||1;
+  const opt=(v,l)=>`<option value="${v}" ${v===ST.month?"selected":""} ${has(v)?"":"disabled"}>${l}${has(v)?"":" (chưa có)"}</option>`;
+  $("#fMonth").innerHTML=`<optgroup label="Tháng">${Array.from({length:12},(_,i)=>opt(i+1,"Tháng "+(i+1))).join("")}</optgroup><optgroup label="Quý (lũy kế)">${["Q1","Q2","Q3","Q4"].map(q=>opt(q,"Quý "+q[1])).join("")}</optgroup><optgroup label="Cả năm">${opt("Y","Cả năm (lũy kế)")}</optgroup>`;
   $("#fRegion").innerHTML=`<option value="ALL">Tổng 2 vùng</option>`+Object.entries(REGIONS).map(([k,v])=>`<option value="${k}" ${ST.region===k?"selected":""}>${v}</option>`).join("");
   const us=UNITS.filter(u=>ST.region==="ALL"||u.region===ST.region);if(ST.unit!=="ALL"&&!us.find(u=>u.code===ST.unit))ST.unit="ALL";
   $("#fUnit").innerHTML=`<option value="ALL">Tất cả tỉnh</option>`+us.map(u=>`<option value="${u.code}" ${ST.unit===u.code?"selected":""}>${u.name} (${u.code})</option>`).join("");
@@ -1245,8 +1263,8 @@ function render(){
   applyRole();
   if(!IS_ADMIN&&ADMIN_ONLY_TABS.has(ST.tab))ST.tab="tong";
   $("#tabs").innerHTML=TABS.filter(([k])=>IS_ADMIN||!ADMIN_ONLY_TABS.has(k)).map(([k,v],i)=>`<button role="tab" type="button" data-t="${k}" aria-selected="${ST.tab===k}"><span>${i+1}</span>${v}</button>`).join("");
-  $("#perLabel").textContent=`Tháng ${ST.month}/${ST.year}`;
-  $("#perSub").textContent=(ST.month===CFG.cur&&ST.year===2026?`Số liệu đến ngày ${CFG.day} · `:"")+scopeName();
+  $("#perLabel").textContent=perLbl(ST.month);
+  $("#perSub").textContent=(ST.month===CFG.cur&&ST.year===2026?`Số liệu đến ngày ${CFG.day} · `:isPer(ST.month)&&ST.year===2026&&monthsOf(ST.month).includes(CFG.cur)?`Lũy kế · T${CFG.cur} quy đổi cả tháng · `:isPer(ST.month)?"Lũy kế · ":"")+scopeName();
   $("#sampleNote").hidden=!IS_SAMPLE;
   $("#view").innerHTML=VIEWS[ST.tab]();
   if(ST.tab==="ppt")fitSlides();
@@ -1254,7 +1272,7 @@ function render(){
 }
 $("#tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(b){ST.tab=b.dataset.t;render()}});
 $("#fYear").onchange=e=>{ST.year=+e.target.value;render()};
-$("#fMonth").onchange=e=>{ST.month=+e.target.value;render()};
+$("#fMonth").onchange=e=>{const v=e.target.value;ST.month=/^\d+$/.test(v)?+v:v;render()};
 $("#fRegion").onchange=e=>{ST.region=e.target.value;ST.unit="ALL";render()};
 $("#fUnit").onchange=e=>{ST.unit=e.target.value;render()};
 $("#view").addEventListener("change",e=>{const el=e.target.closest("[data-k]");if(!el||!IS_ADMIN)return;const k=el.dataset.k;ACTIONS[k]=Object.assign({},ACTIONS[k],{[el.dataset.f]:el.value});LS.set("bddk.actions",ACTIONS);if(el.dataset.f==="st")render()});
