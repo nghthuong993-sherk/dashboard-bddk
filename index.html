@@ -71,6 +71,7 @@ main{padding-block:6px 40px}
 .kpi .val{font-size:28px;font-weight:800;line-height:1.15;margin:6px 0 2px}
 .kpi .val small{font-size:13px;font-weight:600;color:var(--muted)}
 .kpi .tg{font-size:12px;color:var(--muted)}
+.chg{font-weight:700;font-size:12px;white-space:nowrap}.chg.up{color:var(--ok)}.chg.down{color:var(--bad)}.chg.na{color:var(--muted);font-weight:400}
 .kpi .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
 .meter{height:5px;background:var(--panel-2);border-radius:3px;overflow:hidden;margin-top:8px}
 .meter i{display:block;height:100%;background:var(--brand)}
@@ -812,13 +813,32 @@ function scopeName(){if(ST.unit!=="ALL")return unitBy(ST.unit).name;if(ST.region
    Quý / năm = lũy kế các tháng trong kỳ, tính đến tháng hiện hành (Cấu hình); tháng hiện hành được quy đổi cả tháng theo số ngày.
    Chất lượng: tỷ lệ = 1 − Σlỗi/Σđơn, điểm = bình quân theo số đơn; số thợ: bình quân các tháng. */
 const isPer=m=>typeof m==="string";
-function monthsOf(m,y=ST.year){if(!isPer(m))return[m];const all=m==="Y"?[1,2,3,4,5,6,7,8,9,10,11,12]:[1,2,3].map(i=>(+m[1]-1)*3+i);return y===2026?all.filter(i=>i<=CFG.cur):all}
+function monthsOf(m,y=ST.year){if(!isPer(m))return[m];if(m.startsWith("C:"))return m.split(":")[2].split(",").map(Number);const all=m==="Y"?[1,2,3,4,5,6,7,8,9,10,11,12]:[1,2,3].map(i=>(+m[1]-1)*3+i);return y===2026?all.filter(i=>i<=CFG.cur):all}
 function endM(m){const a=monthsOf(m);return a.length?a[a.length-1]:(isPer(m)?(m==="Y"?12:+m[1]*3):m)}
 function perLbl(m,y=ST.year){if(!isPer(m))return`Tháng ${m}/${y}`;const a=monthsOf(m,y);const rg=a.length?` (T${a[0]}–T${a[a.length-1]})`:"";return(m==="Y"?`Năm ${y}`:`Quý ${m[1]}/${y}`)+rg}
 function perShort(m){return isPer(m)?(m==="Y"?"năm":"Q"+m[1]):"T"+m}
 function getRaw(y,m,c,k){return DATA.rows[`${y}|${m}|${c}|${k}`]}
+/* Kỳ so sánh: tháng → tháng liền trước; quý → quý liền trước (cùng số tháng đầu quý); năm → năm trước (cùng các tháng).
+   Kỳ so sánh dạng "C:năm:danh sách tháng", luôn là số đủ tháng (không quy đổi). */
+function prevPer(m,y=ST.year){
+  if(!isPer(m))return m>1?`C:${y}:${m-1}`:`C:${y-1}:12`;
+  if(m.startsWith("C:"))return null;
+  const cur=monthsOf(m,y);if(!cur.length)return null;
+  if(m==="Y")return`C:${y-1}:`+cur.join(",");
+  const q=+m[1],pq=q>1?q-1:4,py=q>1?y:y-1;
+  return`C:${py}:`+[1,2,3].map(i=>(pq-1)*3+i).slice(0,cur.length).join(",");
+}
+function prevLbl(p){if(!p)return"";const[,y,l]=p.split(":");const a=l.split(",");return a.length===1?`T${a[0]}/${y}`:`T${a[0]}–T${a[a.length-1]}/${y}`}
+function prevSum(units,m){const p=prevPer(m);return p?summary(units,p):null}
+/* hiển thị thay đổi: tỷ lệ % (mặc định) hoặc chênh lệch tuyệt đối (abs: hàm định dạng); rev: giảm là tốt */
+function chg(cur,prev,{abs=null,rev=false}={}){
+  if(cur==null||prev==null||(!abs&&!prev))return`<span class="chg na">–</span>`;
+  const d=abs?cur-prev:cur/prev-1;if(Math.abs(d)<1e-9)return`<span class="chg">= 0</span>`;
+  const good=rev?d<0:d>0;return`<span class="chg ${good?"up":"down"}">${d>0?"▲ +":"▼ "}${abs?abs(d):fP(d)}</span>`}
+function chgLine(cur,prev,m,o){const p=prevPer(m);return p?`<div class="tg">${chg(cur,prev,o)} so ${isPer(m)?"kỳ trước":"tháng trước"} (${prevLbl(p)})</div>`:""}
 function get(y,m,c,k){
   if(!isPer(m))return getRaw(y,m,c,k);
+  if(m.startsWith("C:"))y=+m.split(":")[1];
   const rs=monthsOf(m,y).map(i=>[i,getRaw(y,i,c,k)]).filter(x=>x[1]);if(!rs.length)return undefined;
   if(k.startsWith("Q_")){const q=QC.find(x=>x.key===k)||{};const ok=rs.filter(x=>x[1][1]!=null);if(!ok.length)return[rs[0][1][0],null];
     const w=r=>r[2]||1;let W=0,T=0,A=0,N=0,B=0,cnt=true;for(const[,r]of ok){W+=w(r);T+=(r[0]??0)*w(r);A+=r[1]*w(r);if(r[2]!=null&&r[3]!=null){N+=r[2];B+=r[3]}else cnt=false}
@@ -898,25 +918,25 @@ function kpiCard(lab,val,unit,tg,r,ok,extra="",okTxt,badTxt){
   <div class="foot">${pill(ok,okTxt,badTxt)}<b>${fP(r)}</b></div></div>`;
 }
 function vTong(){
-  const u=scopeUnits(),m=ST.month,S=summary(u,m),P=!isPer(m)&&m>1?summary(u,m-1):null;
-  const mom=P&&P.sl[1]?(S.slP/P.sl[1]-1):null;
+  const u=scopeUnits(),m=ST.month,S=summary(u,m),P=prevSum(u,m)||{sl:[],dt:[],cp:[]};
   const fields=[
-    ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null,"Đạt khi 100% tiêu chí đạt"],
-    ["SẢN LƯỢNG",fN(S.sl[0]),fN(S.sl[1]),fN(S.slP),S.rSL,okNorm(S.rSL),"Dự kiến cuối tháng = thực đạt quy đổi theo số ngày"],
-    ["ĐƠN GIÁ TRUNG BÌNH",fN(S.dgT)+"đ",fN(S.dgA)+"đ",fN(S.dgA)+"đ",S.rDG,okNorm(S.rDG),"Doanh thu / sản lượng, không cộng dồn"],
-    ["CHI PHÍ (ĐẢO CHIỀU)",fM(S.cp[0]),fM(S.cp[1]),fM(S.cp[1]),S.rCP,S.rCP==null?null:S.rCP<=1,"Thực chi ≤ định mức = ĐẠT"],
-    ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT),"Có phí + Gói BDĐK + Bán kèm"]];
+    ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null,"Đạt khi 100% tiêu chí đạt",P.qN?`${P.qOkN}/${P.qN} đạt`:"–",chg(S.qN?S.qOkN:null,P.qN?P.qOkN:null,{abs:d=>fN(d)+" tiêu chí"})],
+    ["SẢN LƯỢNG",fN(S.sl[0]),fN(S.sl[1]),fN(S.slP),S.rSL,okNorm(S.rSL),"Dự kiến cuối tháng = thực đạt quy đổi theo số ngày",fN(P.slP),chg(S.slP,P.slP)],
+    ["ĐƠN GIÁ TRUNG BÌNH",fN(S.dgT)+"đ",fN(S.dgA)+"đ",fN(S.dgA)+"đ",S.rDG,okNorm(S.rDG),"Doanh thu / sản lượng, không cộng dồn",P.dgA?fN(P.dgA)+"đ":"–",chg(S.dgA,P.dgA)],
+    ["CHI PHÍ (ĐẢO CHIỀU)",fM(S.cp[0]),fM(S.cp[1]),fM(S.cp[1]),S.rCP,S.rCP==null?null:S.rCP<=1,"Thực chi ≤ định mức = ĐẠT",fM(P.cp[1]),chg(S.cp[1],P.cp[1],{rev:true})],
+    ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT),"Gói BDĐK + khách lẻ có phí",fM(P.dtP),chg(S.dtP,P.dtP)]];
+  const pl=prevLbl(prevPer(m));
   const nOk=fields.filter(f=>f[5]).length;
   return `<div class="grid kpis">
-   ${kpiCard("Chất lượng",`${S.qOkN}/${S.qN}`,"tiêu chí đạt",`Bộ ${QC.length} tiêu chí BDĐK`,S.rQ,S.qN?S.qOkN===S.qN:null)}
-   ${kpiCard("Sản lượng",fN(S.slP),"đơn",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fN(S.sl[0])}`,S.rSL,okNorm(S.rSL),mom==null?"":`<div class="tg">${mom>=0?"+":""}${fP(mom)} so tháng trước</div>`)}
-   ${kpiCard("Đơn giá TB",fN(S.dgA)+"đ","/đơn",`Target: ${fN(S.dgT)}đ`,S.rDG,okNorm(S.rDG))}
-   ${kpiCard("Chi phí",fM(S.cp[1]),"",`Định mức: ${fM(S.cp[0])}`,S.rCP,S.rCP==null?null:S.rCP<=1,"","TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC")}
-   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT))}
+   ${kpiCard("Chất lượng",`${S.qOkN}/${S.qN}`,"tiêu chí đạt",`Bộ ${QC.length} tiêu chí BDĐK`,S.rQ,S.qN?S.qOkN===S.qN:null,chgLine(S.qN?S.qOkN:null,P.qN?P.qOkN:null,m,{abs:d=>fN(d)+" tiêu chí"}))}
+   ${kpiCard("Sản lượng",fN(S.slP),"đơn",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fN(S.sl[0])}`,S.rSL,okNorm(S.rSL),chgLine(S.slP,P.slP,m))}
+   ${kpiCard("Đơn giá TB",fN(S.dgA)+"đ","/đơn",`Target: ${fN(S.dgT)}đ`,S.rDG,okNorm(S.rDG),chgLine(S.dgA,P.dgA,m))}
+   ${kpiCard("Chi phí",fM(S.cp[1]),"",`Định mức: ${fM(S.cp[0])}`,S.rCP,S.rCP==null?null:S.rCP<=1,chgLine(S.cp[1],P.cp[1],m,{rev:true}),"TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC")}
+   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),chgLine(S.dtP,P.dtP,m))}
   </div>
   <div class="sec">BẢNG TỔNG HỢP 5 LĨNH VỰC <small>${scopeName()} · ${perLbl(m)} · ${nOk}/5 lĩnh vực ĐẠT${m===CFG.cur?` · số liệu đến ngày ${CFG.day}`:isPer(m)&&monthsOf(m).includes(CFG.cur)?` · T${CFG.cur} quy đổi cả tháng`:""}</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Lĩnh vực</th><th>Target (${isPer(m)?"lũy kế":"cả tháng"})</th><th>Thực đạt hiện tại</th><th>Lũy kế cuối tháng (dự kiến)</th><th>Tỷ lệ dự kiến đạt</th><th>Đánh giá</th></tr></thead><tbody>
-  ${fields.map(f=>`<tr><td class="l"><b>${f[0]}</b><div class="code">${f[6]}</div></td><td>${f[1]}</td><td>${f[2]}</td><td>${f[3]}</td><td><b>${fP(f[4])}</b></td><td>${pill(f[5])}</td></tr>`).join("")}
+  <div class="tw"><table><thead><tr><th class="l">Lĩnh vực</th><th>Target (${isPer(m)?"lũy kế":"cả tháng"})</th><th>Thực đạt hiện tại</th><th>Lũy kế cuối tháng (dự kiến)</th><th>Tỷ lệ dự kiến đạt</th><th>Đánh giá</th><th>Kỳ trước<div class="code">${pl}</div></th><th>So kỳ trước</th></tr></thead><tbody>
+  ${fields.map(f=>`<tr><td class="l"><b>${f[0]}</b><div class="code">${f[6]}</div></td><td>${f[1]}</td><td>${f[2]}</td><td>${f[3]}</td><td><b>${fP(f[4])}</b></td><td>${pill(f[5])}</td><td>${f[7]}</td><td>${f[8]}</td></tr>`).join("")}
   </tbody></table></div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Xu hướng sản lượng</h3><div class="sub">12 tháng · ${scopeName()}</div>${lineChart([{name:"Thực đạt",color:"var(--c1)",area:1,data:M12(i=>sum(u,i,"SL")[1])},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>sum(u,i,"SL")[0])}])}</div>
@@ -924,13 +944,14 @@ function vTong(){
   </div>`;
 }
 function vCL(){
-  const u=scopeUnits(),m=ST.month,S=summary(u,m);
+  const u=scopeUnits(),m=ST.month,S=summary(u,m),P=prevSum(u,m);
+  const qd=(o,i)=>chgLine(o.a,P?P.qs[i].a:null,m,{abs:d=>fD(d,o.q.dec||1)+(o.q.unit==="%"?" điểm %":" điểm"),rev:!!o.q.rev});
   const trend=M12(i=>{const s=summary(u,i);return s.qN?s.rQ*100:null});
   let rows="";let lastReg="";
   for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"){const R=UNITS.filter(z=>z.region===x.region&&u.includes(z));rows+=qRow(REGIONS[x.region],"",R,m,"reg");lastReg=x.region}rows+=qRow(x.name,x.code,[x],m,"")}
-  return `<div class="grid kpis">${S.qs.map(o=>`<div class="card kpi ${o.ok===false?"s-bad":o.ok?"s-ok":""}"><div class="lab">${o.q.name}</div><div class="val">${fQ(o.q,o.a)}</div><div class="tg">KPI ${o.q.rev?"≤":"≥"} ${fQ(o.q,o.t)}</div><div class="foot">${pill(o.ok)}</div></div>`).join("")}</div>
+  return `<div class="grid kpis">${S.qs.map((o,i)=>`<div class="card kpi ${o.ok===false?"s-bad":o.ok?"s-ok":""}"><div class="lab">${o.q.name}</div><div class="val">${fQ(o.q,o.a)}</div><div class="tg">KPI ${o.q.rev?"≤":"≥"} ${fQ(o.q,o.t)}</div>${qd(o,i)}<div class="foot">${pill(o.ok)}</div></div>`).join("")}</div>
   <div class="grid two" style="margin-top:12px"><div class="card"><h3>Tỷ lệ tiêu chí đạt theo tháng</h3><div class="sub">${scopeName()} · mục tiêu 100%</div>${lineChart([{name:"% tiêu chí đạt",color:"var(--c1)",area:1,data:trend},{name:"Mục tiêu",color:"var(--c2)",dash:1,data:M12(()=>100)}],{fmt:v=>fN(v)+"%"})}</div>
-  <div class="card"><h3>Đánh giá nhanh</h3><div class="sub">Tháng ${m}/${ST.year}</div>
+  <div class="card"><h3>Đánh giá nhanh</h3><div class="sub">${perLbl(m)}</div>
    <p style="font-size:28px;font-weight:800;margin:6px 0">${S.qOkN}/${S.qN} <small style="font-size:14px;color:var(--muted)">tiêu chí đạt</small></p>
    <p style="margin:0;color:var(--muted)">Tiêu chí chưa đạt: ${S.qs.filter(o=>o.ok===false).map(o=>"<b>"+o.q.name+"</b>").join(", ")||"không có"}.</p>
    <p style="margin:8px 0 0;color:var(--muted);font-size:12px">Nguồn: ${Q_SOURCE}. T1–T6 chỉ đo Sao phục vụ và Tay nghề. Chăm sóc trước định kỳ chỉ có số theo vùng (riêng T8 có theo tỉnh). Khi xem trọn vùng, số lấy đúng dòng tổng vùng của báo cáo.</p></div></div>
@@ -952,10 +973,10 @@ function unitTable(cols,m){
 function vSL(){
   const u=scopeUnits(),m=ST.month,S=summary(u,m);
   const bars=u.map(x=>{const r=sum([x],m,"SL");const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}});
-  const tho=sum(u,m,"THO");const ns=tho[1]?S.slP/tho[1]/26:null;
+  const tho=sum(u,m,"THO");const ns=tho[1]?S.slP/tho[1]/26:null;const P=prevSum(u,m)||{};
   return `<div class="grid kpis">
-   ${kpiCard("Sản lượng dự kiến",fN(S.slP),"đơn",`Target: ${fN(S.sl[0])} · đã làm ${fN(S.sl[1])}`,S.rSL,okNorm(S.rSL))}
-   ${kpiCard("Đơn giá TB",fN(S.dgA)+"đ","/đơn",`Target: ${fN(S.dgT)}đ`,S.rDG,okNorm(S.rDG))}
+   ${kpiCard("Sản lượng dự kiến",fN(S.slP),"đơn",`Target: ${fN(S.sl[0])} · đã làm ${fN(S.sl[1])}`,S.rSL,okNorm(S.rSL),chgLine(S.slP,P.slP,m))}
+   ${kpiCard("Đơn giá TB",fN(S.dgA)+"đ","/đơn",`Target: ${fN(S.dgT)}đ`,S.rDG,okNorm(S.rDG),chgLine(S.dgA,P.dgA,m))}
    ${kpiCard("Năng suất thợ",fD(ns,1),"đơn/thợ/ngày",`Định mức ${fD(CFG.prod,1)} · ${fN(tho[1])}/${fN(tho[0])} thợ`,ns?ns/CFG.prod:null,ns?ns>=CFG.prod:null)}
   </div>
   <div class="grid two" style="margin-top:12px">
@@ -968,6 +989,7 @@ function vSL(){
    {h:"Thực đạt",f:(us,m)=>`<td>${fN(sum(us,m,"SL")[1])}</td>`},
    {h:"Dự kiến",f:(us,m)=>`<td>${fN(proj(m,sum(us,m,"SL")[1]))}</td>`},
    {h:"Tỷ lệ",f:(us,m)=>{const r=sum(us,m,"SL");const x=rate(r[0],proj(m,r[1]));return `<td><b>${fP(x)}</b> ${pill(okNorm(x))}</td>`}},
+   {h:`Kỳ trước <div class="code">${prevLbl(prevPer(m))}</div>`,f:(us,m)=>{const p=prevPer(m);const v=p?sum(us,p,"SL")[1]:null;return `<td>${fN(v)} ${chg(proj(m,sum(us,m,"SL")[1]),v)}</td>`}},
    {h:"Đơn giá TB",f:(us,m)=>{const s=summary(us,m);return `<td>${fN(s.dgA)}đ <span class="code">/ ${fN(s.dgT)}</span></td>`}},
    {h:"Thợ (có/định biên)",f:(us,m)=>{const t=sum(us,m,"THO");return `<td>${fN(t[1])} / ${fN(t[0])}</td>`}},
    {h:"Năng suất",f:(us,m)=>{const t=sum(us,m,"THO");const s=proj(m,sum(us,m,"SL")[1]);const v=t[1]?s/t[1]/26:null;return `<td style="color:${v!=null&&v<CFG.prod?"var(--bad)":"inherit"}">${fD(v,1)}</td>`}}],m)}`;
@@ -980,14 +1002,15 @@ function vDV(){
    <div class="card"><h3>Cơ cấu sản lượng 12 tháng</h3><div class="sub">Theo 6 nhóm của báo cáo doanh thu</div>${stackBar(M12(i=>"T"+i),SVC.map((s,i)=>({name:s.name,color:cols[i],data:M12(k=>sum(u,k,s.key)[1])}))).replace(/>([\d.,]+ (tỷ|tr)|[\d.]+đ)</g,(x)=>x)}</div>
   </div>
   <div class="sec">CƠ CẤU THEO TỈNH <small>đơn thực đạt · tỷ trọng trong tổng</small></div>
-  ${unitTable(SVC.map(s=>({h:s.name,f:(us,m)=>{const v=sum(us,m,s.key)[1];const t=SVC.reduce((a,x)=>a+(sum(us,m,x.key)[1]||0),0);return `<td>${fN(v)} <span class="code">${t?fD(v/t*100,0)+"%":""}</span></td>`}})).concat([{h:"Tổng",f:(us,m)=>`<td><b>${fN(SVC.reduce((a,x)=>a+(sum(us,m,x.key)[1]||0),0))}</b></td>`}]),m)}
+  ${unitTable(SVC.map(s=>({h:s.name,f:(us,m)=>{const v=sum(us,m,s.key)[1];const t=SVC.reduce((a,x)=>a+(sum(us,m,x.key)[1]||0),0);const p=prevPer(m);return `<td>${fN(v)} <span class="code">${t?fD(v/t*100,0)+"%":""}</span><br>${p?chg(proj(m,v),sum(us,p,s.key)[1]):""}</td>`}})).concat([{h:"Tổng",f:(us,m)=>{const v=SVC.reduce((a,x)=>a+(sum(us,m,x.key)[1]||0),0);const p=prevPer(m);const pv=p?SVC.reduce((a,x)=>a+(sum(us,p,x.key)[1]||0),0):null;return `<td><b>${fN(v)}</b><br>${p?chg(proj(m,v),pv):""}</td>`}}]),m)}
+  <p style="color:var(--muted);font-size:12px">Dòng dưới mỗi ô: tỷ lệ tăng/giảm so ${isPer(m)?"kỳ trước":"tháng trước"} (${prevLbl(prevPer(m))})${m===CFG.cur||isPer(m)&&monthsOf(m).includes(CFG.cur)?`, tháng ${CFG.cur} quy đổi cả tháng`:""}.</p>
   <p style="color:var(--muted);font-size:12px">Tổng 6 nhóm ${fN(all)}. ${SD_SOURCE}</p>`;
 }
 function vCP(){
-  const u=scopeUnits(),m=ST.month,S=summary(u,m);const diff=(S.cp[1]||0)-(S.cp[0]||0);
+  const u=scopeUnits(),m=ST.month,S=summary(u,m);const diff=(S.cp[1]||0)-(S.cp[0]||0);const P=prevSum(u,m)||{cp:[]};
   const cpu=S.sl[1]?S.cp[1]/S.sl[1]:null,cpuT=S.sl[0]?S.cp[0]/S.sl[0]:null;
   return `<div class="grid kpis">
-   ${kpiCard("Thực chi",fM(S.cp[1]),"",`Định mức cả tháng: ${fM(S.cp[0])}`,S.rCP,S.rCP==null?null:S.rCP<=1,"","TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC")}
+   ${kpiCard("Thực chi",fM(S.cp[1]),"",`Định mức ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.cp[0])}`,S.rCP,S.rCP==null?null:S.rCP<=1,chgLine(S.cp[1],P.cp[1],m,{rev:true}),"TRONG ĐỊNH MỨC","VƯỢT ĐỊNH MỨC")}
    <div class="card kpi"><div class="lab">Chênh lệch</div><div class="val" style="color:${diff>0?"var(--bad)":"var(--ok)"}">${diff>0?"+":""}${fM(diff)}</div><div class="tg">${diff>0?"Vượt":"Tiết kiệm"} so với định mức</div></div>
    <div class="card kpi"><div class="lab">Chi phí / đơn</div><div class="val">${fN(cpu)}đ</div><div class="tg">Định mức: ${fN(cpuT)}đ/đơn</div></div>
    <div class="card kpi"><div class="lab">Chi phí / doanh thu</div><div class="val">${fP(S.dt[1]?S.cp[1]/S.dt[1]:null)}</div><div class="tg">Định mức: ${fP(S.dt[0]?S.cp[0]/S.dt[0]:null)}</div></div>
@@ -998,12 +1021,14 @@ function vCP(){
    {h:"% kiểm soát",f:(us,m)=>{const r=sum(us,m,"CP");return `<td><b>${fP(rate(r[0],r[1]))}</b></td>`}},
    {h:"Chênh lệch",f:(us,m)=>{const r=sum(us,m,"CP");return `<td>${r[0]!=null&&r[1]!=null?fM(r[1]-r[0]):"–"}</td>`}},
    {h:"Chi phí/đơn",f:(us,m)=>{const r=sum(us,m,"CP"),s=sum(us,m,"SL");return `<td>${fN(s[1]?r[1]/s[1]:null)}đ</td>`}},
+   {h:`So kỳ trước <div class="code">${prevLbl(prevPer(m))}</div>`,f:(us,m)=>{const p=prevPer(m);return `<td>${p?chg(sum(us,m,"CP")[1],sum(us,p,"CP")[1],{rev:true}):"–"}</td>`}},
    {h:"Đánh giá",f:(us,m)=>{const r=sum(us,m,"CP");const x=rate(r[0],r[1]);return `<td>${pill(x==null?null:x<=1,"TRONG ĐỊNH MỨC","VƯỢT")}</td>`}}],m)}`;
 }
 function vDT(){
   const u=scopeUnits(),m=ST.month,S=summary(u,m);const cols=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)"];
-  return `<div class="grid kpis">${kpiCard("Tổng doanh thu",fM(S.dtP),"",`Target: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT))}
-   ${DTG.map(g=>{const r=sum(u,m,g.key);const p=proj(m,r[1]);const x=rate(r[0],p);return kpiCard(g.name,fM(p),"",`Target: ${fM(r[0])}`,x,okNorm(x))}).join("")}</div>
+  const pp=prevPer(m),P=prevSum(u,m)||{};
+  return `<div class="grid kpis">${kpiCard("Tổng doanh thu",fM(S.dtP),"",`Target: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),chgLine(S.dtP,P.dtP,m))}
+   ${DTG.map(g=>{const r=sum(u,m,g.key);const p=proj(m,r[1]);const x=rate(r[0],p);return kpiCard(g.name,fM(p),"",`Target: ${fM(r[0])}`,x,okNorm(x),chgLine(p,pp?sum(u,pp,g.key)[1]:null,m))}).join("")}</div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Doanh thu theo nhóm, 12 tháng</h3><div class="sub">${scopeName()}</div>${stackBar(M12(i=>"T"+i),DTG.map((g,i)=>({name:g.name,color:cols[i],data:M12(k=>sum(u,k,g.key)[1])})))}</div>
    <div class="card"><h3>Doanh thu theo tỉnh</h3><div class="sub">${perLbl(m)} · dự kiến cuối tháng</div>${barH(u.map(x=>{const r=dtSum([x],m);const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}}),{fmt:fM})}</div>
@@ -1011,6 +1036,7 @@ function vDT(){
   <div class="sec">DOANH THU THEO TỈNH</div>
   ${unitTable(DTG.map(g=>({h:g.name,f:(us,m)=>{const r=sum(us,m,g.key);return `<td>${fM(r[1])} <span class="code">/ ${fM(r[0])}</span></td>`}})).concat([
    {h:"Tổng dự kiến",f:(us,m)=>`<td><b>${fM(proj(m,dtSum(us,m)[1]))}</b></td>`},
+   {h:`Kỳ trước <div class="code">${prevLbl(prevPer(m))}</div>`,f:(us,m)=>{const p=prevPer(m);const v=p?dtSum(us,p)[1]:null;return `<td>${fM(v)} ${chg(proj(m,dtSum(us,m)[1]),v)}</td>`}},
    {h:"Tỷ lệ",f:(us,m)=>{const r=dtSum(us,m);const x=rate(r[0],proj(m,r[1]));return `<td><b>${fP(x)}</b> ${pill(okNorm(x))}</td>`}}]),m)}`;
 }
 function score(S){const c=(v,lo,hi)=>v==null?0:Math.max(lo,Math.min(hi,v));
@@ -1018,11 +1044,12 @@ function score(S){const c=(v,lo,hi)=>v==null?0:Math.max(lo,Math.min(hi,v));
 function vTinh(){
   const m=ST.month;const list=scopeUnits().map(x=>{const S=summary([x],m);return{x,S,sc:score(S)}}).sort((a,b)=>b.sc-a.sc);
   const regs=Object.keys(REGIONS).map(r=>{const S=summary(UNITS.filter(z=>z.region===r),m);return{r,S,sc:score(S)}});
-  const row=(o,i)=>`<tr><td>#${i+1}</td><td class="l">${o.x.name} <span class="code">${o.x.code}</span></td><td><b>${o.sc}</b>/100</td><td>${o.S.qOkN}/${o.S.qN}</td><td>${fP(o.S.rSL)}</td><td>${fN(o.S.dgA)}đ</td><td>${fP(o.S.rCP)}</td><td>${fP(o.S.rDT)}</td><td>${pill(o.sc>=85?true:o.sc>=75?null:false,"TỐT","CẦN CAN THIỆP").replace("CHƯA CÓ SỐ","THEO DÕI").replace("pill na","pill warn")}</td></tr>`;
-  const head=`<thead><tr><th>Hạng</th><th class="l">Tỉnh</th><th>Điểm</th><th>Chất lượng</th><th>% SL</th><th>Đơn giá TB</th><th>% chi phí</th><th>% DT</th><th>Trạng thái</th></tr></thead>`;
+  const pp=prevPer(m);list.forEach(o=>{o.P=pp?summary([o.x],pp):null;o.psc=o.P&&(o.P.qN||o.P.sl[1]!=null)?score(o.P):null});
+  const row=(o,i)=>`<tr><td>#${i+1}</td><td class="l">${o.x.name} <span class="code">${o.x.code}</span></td><td><b>${o.sc}</b>/100 ${chg(o.sc,o.psc,{abs:d=>fN(d)+" đ"})}</td><td>${o.S.qOkN}/${o.S.qN}</td><td>${fP(o.S.rSL)}</td><td>${chg(o.S.slP,o.P?.slP)}</td><td>${fN(o.S.dgA)}đ</td><td>${fP(o.S.rCP)}</td><td>${fP(o.S.rDT)}</td><td>${chg(o.S.dtP,o.P?.dtP)}</td><td>${pill(o.sc>=85?true:o.sc>=75?null:false,"TỐT","CẦN CAN THIỆP").replace("CHƯA CÓ SỐ","THEO DÕI").replace("pill na","pill warn")}</td></tr>`;
+  const head=`<thead><tr><th>Hạng</th><th class="l">Tỉnh</th><th>Điểm</th><th>Chất lượng</th><th>% SL</th><th>SL so kỳ trước</th><th>Đơn giá TB</th><th>% chi phí</th><th>% DT</th><th>DT so kỳ trước</th><th>Trạng thái</th></tr></thead>`;
   return `<div class="grid kpis">${regs.map(o=>`<div class="card kpi"><div class="lab">${REGIONS[o.r]}</div><div class="val">${o.sc}<small>/100</small></div><div class="tg">${o.S.qOkN}/${o.S.qN} tiêu chí chất lượng · SL ${fP(o.S.rSL)} · DT ${fP(o.S.rDT)}</div></div>`).join("")}</div>
   <p style="color:var(--muted);font-size:12px">Điểm hiệu quả = 40% tỷ lệ tiêu chí chất lượng đạt + 20% sản lượng + 20% doanh thu + 10% đơn giá + 10% kiểm soát chi phí (mỗi phần có trần). TỐT ≥ 85 · THEO DÕI 75–84 · CẦN CAN THIỆP &lt; 75.</p>
-  <div class="sec">XẾP HẠNG TỈNH <small>Tháng ${m}/${ST.year}</small></div>
+  <div class="sec">XẾP HẠNG TỈNH <small>${perLbl(m)} · so kỳ trước: ${prevLbl(pp)||"–"}</small></div>
   <div class="tw"><table>${head}<tbody>${list.map(row).join("")}</tbody></table></div>`;
 }
 const SUGGEST={Q_PV:"Rà 100% đơn 1–3 sao và than phiền, gọi lại khách trong 24h, kèm cặp 1-1 thợ có điểm thấp",Q_DH:"Rà đơn trễ hẹn theo khung giờ, điều phối lại thợ theo cụm, nhắc khách trước 1 giờ",Q_TN:"Phân tích lỗi tay nghề theo thợ, đào tạo lại kỹ thuật bảo dưỡng, kiểm tra chéo đơn sau BDĐK",Q_CS:"Lập danh sách khách đến hẹn định kỳ, gọi chăm sóc trước hạn, theo dõi tỷ lệ hoàn tất hằng tuần",Q_5S:"Kiểm tra đồng phục, dụng cụ, bạt che, vệ sinh sau làm; nhắc thợ có lỗi 5S",Q_1L:"Rà đơn phải quay lại, chuẩn bị đủ vật tư trước khi đi, xác nhận tình trạng máy với khách",SL:"Đẩy gói BDĐK cho khách đã mua máy 6–12 tháng, tăng ca cao điểm",DT:"Tăng tỷ lệ bán kèm vật tư, chào gói nhiều máy",CP:"Rà chi phí đi lại, gộp đơn theo tuyến"};
