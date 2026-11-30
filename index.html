@@ -747,7 +747,7 @@ SVC.forEach(s=>METRIC_HELP[s.key]="Sản lượng nhóm "+s.name+" (đơn)");
    Người xem: chỉ xem kết quả, Xuất Excel, Trình chiếu; Hành động chỉ đọc.
    Quản trị: đủ chức năng. Mật khẩu lưu dạng SHA-256 (đặt bằng doi-mat-khau.ps1).
    Trang tĩnh nên đây là lớp giao diện; số mọi người cùng thấy chỉ đổi khi chủ repo đẩy bản mới. */
-const ADMIN_HASH="";
+const ADMIN_HASH="2fcb3192c3657e12264906682215c0c4493453d1571f140f249aad33cdad66c3";
 const ADMIN_ONLY_TABS=new Set(["data"]);
 async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 let IS_ADMIN=!!ADMIN_HASH&&(()=>{try{return localStorage.getItem("bddk.admin")===ADMIN_HASH}catch(e){return false}})();
