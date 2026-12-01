@@ -1045,8 +1045,11 @@ function vDT(){
    Nguồn TMS: lọc trùng mã vận đơn; mẫu số = tổng đơn Thợ ĐMX hoàn tất (theo tháng hoàn tất, kho điều phối);
    tử số = đơn của phòng ban "BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh". REAL_BK["năm|tháng|mã tỉnh|chi nhánh"]=[tổng đơn, đơn bán kèm] */
 const REAL_BK=JSON.parse(document.getElementById("realBK").textContent);
-const BK_SOURCE="TMS T7–T11/2026 (T11 đến 30/11). Lọc trùng mã vận đơn; mẫu số = tổng đơn Thợ ĐMX hoàn tất; tử số = đơn của phòng ban “BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh”. Chi nhánh = Kho CN BDĐK; các kho khác (Thợ ĐMX, BHSC CE, điểm BDĐK) gộp “Kho khác”.";
+const BK_SOURCE="TMS T7–T11/2026 (T11 đến 30/11). Lọc trùng mã vận đơn; mẫu số = tổng đơn Thợ ĐMX hoàn tất; tử số = đơn của phòng ban “BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh”. Mỗi tỉnh 1 kho chính (Kho CN BDĐK nhiều đơn nhất); kho phụ cùng tỉnh (CN BDĐK khác, Thợ ĐMX, BHSC CE, điểm BDĐK, kho đã OFF) gộp vào kho chính.";
 const BK_IDX=(()=>{const o={};for(const k in REAL_BK){const[y,m,c,cn]=k.split("|");(o[`${y}|${m}|${c}`]=o[`${y}|${m}|${c}`]||[]).push([cn,REAL_BK[k]])}return o})();
+/* kho chính của tỉnh = chi nhánh BDĐK nhiều đơn nhất (cả kỳ có số); số liệu tỉnh gộp mọi kho phụ */
+const BK_MAIN=(()=>{const t={};for(const k in REAL_BK){const p=k.split("|");if(p[3]==="Kho khác")continue;const id=p[2]+"|"+p[3];t[id]=(t[id]||0)+REAL_BK[k][0]}
+  const o={};for(const id in t){const[c,cn]=id.split("|");if(!o[c]||t[id]>t[c+"|"+o[c]])o[c]=cn}return o})();
 function bkBranches(code){const s=new Set();for(const k in REAL_BK){const p=k.split("|");if(p[2]===code)s.add(p[3])}return[...s].sort((a,b)=>(a==="Kho khác")-(b==="Kho khác")||a.localeCompare(b,"vi"))}
 function bkGet(units,m,cn=null){let y=ST.year;if(isPer(m)&&m.startsWith("C:"))y=+m.split(":")[1];let n=0,b=0,has=false;
   for(const i of monthsOf(m,y))for(const u of units)for(const[c,v]of BK_IDX[`${y}|${i}|${u.code}`]||[]){if(cn!=null&&c!==cn)continue;n+=v[0];b+=v[1];has=true}
@@ -1065,8 +1068,8 @@ function vBK(){
   let rows="";let lastReg="";
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
   for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&ST.region==="ALL"){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
-    rows+=line(x.name,x.code,[x],"pv");for(const cn of bkBranches(x.code))rows+=line(cn==="Kho khác"?cn:"CN "+cn,"",[x],"br",cn)}
-  const brs=u.flatMap(x=>bkBranches(x.code).filter(cn=>cn!=="Kho khác").map(cn=>({x,cn,s:bkGet([x],m,cn)}))).filter(o=>o.s&&o.s.n>=30).sort((a,b)=>b.s.r-a.s.r);
+    rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"")}
+  const brs=u.map(x=>({x,s:bkGet([x],m)})).filter(o=>o.s&&o.s.r!=null).sort((a,b)=>b.s.r-a.s.r);
   const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})}];
   if(ST.unit==="ALL"&&ST.region==="ALL")Object.keys(REGIONS).forEach((r,i)=>series.push({name:REGIONS[r],color:i?"var(--c4)":"var(--c3)",dash:1,data:M12(k=>{const s=bkGet(UNITS.filter(z=>z.region===r),k);return s&&s.r!=null?s.r*100:null})}));
   return `<div class="grid kpis">
@@ -1076,10 +1079,10 @@ function vBK(){
   </div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Tỷ lệ bán kèm theo tháng</h3><div class="sub">Đơn bán kèm / tổng đơn hoàn tất · ${scopeName()}</div>${lineChart(series,{fmt:v=>fD(v,1)+"%"})}</div>
-   <div class="card"><h3>Tỷ lệ bán kèm theo chi nhánh</h3><div class="sub">${perLbl(m)} · chi nhánh BDĐK có từ 30 đơn</div>${brs.length?barH(brs.map(o=>({name:`${o.cn} · ${o.x.name}`,a:o.s.r*100})),{fmt:v=>fD(v,2)+"%"}).replace(/<div class="legend">[\s\S]*$/,""):'<p style="color:var(--muted)">Chưa có số.</p>'}</div>
+   <div class="card"><h3>Tỷ lệ bán kèm theo kho chính</h3><div class="sub">${perLbl(m)} · ${u.length} kho chính, đã gộp kho phụ</div>${brs.length?barH(brs.map(o=>({name:`${BK_MAIN[o.x.code]||o.x.name}`,a:o.s.r*100})),{fmt:v=>fD(v,2)+"%"}).replace(/<div class="legend">[\s\S]*$/,""):'<p style="color:var(--muted)">Chưa có số.</p>'}</div>
   </div>
-  <div class="sec">BÁN KÈM THEO TỈNH, CHI NHÁNH <small>tỷ lệ từng tháng · kỳ đang xem: ${perLbl(m)}</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Đơn vị / chi nhánh</th>${ms.map(i=>`<th>T${i}</th>`).join("")}<th>Tổng đơn</th><th>Đơn bán kèm</th><th>Tỷ lệ</th><th>Kỳ trước<div class="code">${prevLbl(pp)}</div></th><th>So kỳ trước</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="sec">BÁN KÈM THEO ${u.length} KHO CHÍNH <small>tỷ lệ từng tháng · kỳ đang xem: ${perLbl(m)} · số kho chính đã gộp các kho phụ cùng tỉnh</small></div>
+  <div class="tw"><table><thead><tr><th class="l">Kho chính</th>${ms.map(i=>`<th>T${i}</th>`).join("")}<th>Tổng đơn</th><th>Đơn bán kèm</th><th>Tỷ lệ</th><th>Kỳ trước<div class="code">${prevLbl(pp)}</div></th><th>So kỳ trước</th></tr></thead><tbody>${rows}</tbody></table></div>
   <p style="color:var(--muted);font-size:12px">${BK_SOURCE} Số đơn tháng đang chạy là số thực tế, không quy đổi cả tháng; tỷ lệ so kỳ trước tính bằng điểm %.</p>`;
 }
 function score(S){const c=(v,lo,hi)=>v==null?0:Math.max(lo,Math.min(hi,v));
