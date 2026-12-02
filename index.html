@@ -1106,8 +1106,14 @@ function vDT(){
    Nguồn TMS: lọc trùng mã vận đơn; mẫu số = tổng đơn Thợ ĐMX hoàn tất (theo tháng hoàn tất, kho điều phối);
    tử số = đơn của phòng ban "BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh". REAL_BK["năm|tháng|mã tỉnh|chi nhánh"]=[tổng đơn, đơn bán kèm] */
 const REAL_BK=JSON.parse(document.getElementById("realBK").textContent);
-const BK_TARGET=0.07;
-const BK_SOURCE="TMS T7–T12/2026 (T12 đến 2/12), cách tính theo sheet BK-NS-CSTK của Báo cáo chất lượng: lọc trùng mã vận đơn; mẫu số = đơn do thợ BDĐK thực hiện (mã NV đầu tiên trong “Danh sách giao hàng” thuộc danh sách thợ BDĐK); tử số = đơn của phòng ban “BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh”; target 7%. Danh sách thợ BDĐK lấy theo báo cáo T11, áp cho cả T7–T10. Mỗi tỉnh 1 kho chính (Kho CN BDĐK nhiều đơn nhất); kho phụ cùng tỉnh (CN BDĐK khác, Thợ ĐMX, BHSC CE, điểm BDĐK, kho đã OFF) gộp vào kho chính.";
+const BK_TARGET=0.07;           /* target mặc định */
+const BK_TGT_M={"2026|12":0.10};  /* target theo tháng: T12/2026 = 10% (người dùng chốt 02/12/2026) */
+const bkTi=(i,y=ST.year)=>BK_TGT_M[`${y}|${i}`]??BK_TARGET;
+/* target của kỳ: tháng → target tháng; quý/năm → bình quân các tháng có số, trọng số theo tổng đơn */
+function bkT(m){let y=ST.year;if(isPer(m)&&String(m).startsWith("C:"))y=+m.split(":")[1];let W=0,T=0;
+  for(const i of monthsOf(m,y)){const s=bkGet(UNITS,i);const w=s?s.n:0;W+=w;T+=w*bkTi(i,y)}
+  return W?T/W:bkTi(monthsOf(m,y).slice(-1)[0]||12,y)}
+const BK_SOURCE="TMS T7–T12/2026 (T12 đến 2/12), cách tính theo sheet BK-NS-CSTK của Báo cáo chất lượng: lọc trùng mã vận đơn; mẫu số = đơn do thợ BDĐK thực hiện (mã NV đầu tiên trong “Danh sách giao hàng” thuộc danh sách thợ BDĐK); tử số = đơn của phòng ban “BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh”; target 7% (T12/2026: 10%). Danh sách thợ BDĐK lấy theo báo cáo T11, áp cho cả T7–T10. Mỗi tỉnh 1 kho chính (Kho CN BDĐK nhiều đơn nhất); kho phụ cùng tỉnh (CN BDĐK khác, Thợ ĐMX, BHSC CE, điểm BDĐK, kho đã OFF) gộp vào kho chính.";
 const BK_IDX=(()=>{const o={};for(const k in REAL_BK){const[y,m,c,cn]=k.split("|");(o[`${y}|${m}|${c}`]=o[`${y}|${m}|${c}`]||[]).push([cn,REAL_BK[k]])}return o})();
 /* 12 kho chính = cột C sheet BK-NS-CSTK của Báo cáo chất lượng; số liệu tỉnh gộp mọi kho phụ */
 const BK_MAIN={VTB_DNA:"Cẩm Lệ",VTB_HTI:"Hà Tĩnh",VTB_QBI:"Đồng Hới",VTB_QTR:"Đông Hà",VTB_HUE:"Huế (KCN An Hòa)",VTB_QNA:"Tam Kỳ (Tam Ngọc)",VTB_QNG:"Quảng Ngãi (Sơn Tịnh)",VDH_BDI:"Quy Nhơn",VDH_BTH:"Hàm Thuận Bắc",VDH_KHH:"Diên Khánh",VDH_PYE:"Tuy Hòa",VDH_BRV:"Bà Rịa"};
@@ -1116,6 +1122,7 @@ function bkGet(units,m,cn=null){let y=ST.year;if(isPer(m)&&m.startsWith("C:"))y=
   for(const i of monthsOf(m,y))for(const u of units)for(const[c,v]of BK_IDX[`${y}|${i}|${u.code}`]||[]){if(cn!=null&&c!==cn)continue;n+=v[0];b+=v[1];d+=v[2]||0;has=true}
   return has?{n,b,d,r:n?b/n:null}:null}
 function vBK(){
+  const BKT=bkT(ST.month);
   const u=scopeUnits(),m=ST.month,S=bkGet(u,m),pp=prevPer(m),P=pp?bkGet(u,pp):null;
   const ms=[...new Set(Object.keys(REAL_BK).map(k=>k.split("|")).filter(p=>+p[0]===ST.year).map(p=>+p[1]))].sort((a,b)=>a-b);
   const fR=v=>v==null?"–":fD(v*100,2)+"%";
@@ -1125,23 +1132,23 @@ function vBK(){
   const cur=isPer(m)?"":m===CFG.cur?` · đến ngày ${CFG.day}`:"";
   /* bảng: tổng phạm vi → vùng → tỉnh → chi nhánh */
   const line=(name,code,us,cls,cn=null)=>{const g=i=>bkGet(us,i,cn);const s=bkGet(us,m,cn),p=pp?bkGet(us,pp,cn):null;
-    return `<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BK_TARGET:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td><td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
+    return `<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BKT:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td><td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
   let rows="";let lastReg="";
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
   for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&ST.region==="ALL"){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
     rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"")}
   const brs=u.map(x=>({x,s:bkGet([x],m)})).filter(o=>o.s&&o.s.r!=null).sort((a,b)=>b.s.r-a.s.r);
-  const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})},{name:"Target 7%",color:"var(--c2)",dash:1,data:M12(i=>ms.includes(i)?BK_TARGET*100:null)}];
+  const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>ms.includes(i)?bkTi(i)*100:null)}];
   if(ST.unit==="ALL"&&ST.region==="ALL")Object.keys(REGIONS).forEach((r,i)=>series.push({name:REGIONS[r],color:i?"var(--c4)":"var(--c3)",dash:1,data:M12(k=>{const s=bkGet(UNITS.filter(z=>z.region===r),k);return s&&s.r!=null?s.r*100:null})}));
   return `<div class="grid kpis">
-   ${kpiCard("Tỷ lệ bán kèm",fR(S&&S.r),"",`Target ${fR(BK_TARGET)} · ${perLbl(m)}${cur}`,S&&S.r!=null?S.r/BK_TARGET:null,S&&S.r!=null?S.r>=BK_TARGET:null,pp?`${pl}${fR(P&&P.r)} ${dPt(S,P)}</div>`:"")}
+   ${kpiCard("Tỷ lệ bán kèm",fR(S&&S.r),"",`Target ${fR(BKT)} · ${perLbl(m)}${cur}`,S&&S.r!=null?S.r/BKT:null,S&&S.r!=null?S.r>=BKT:null,pp?`${pl}${fR(P&&P.r)} ${dPt(S,P)}</div>`:"")}
    ${card("Đơn bán kèm",fN(S&&S.b),"đơn","Phòng ban BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh",pp?`${pl}${fN(P&&P.b)} ${chg(S&&S.b,P&&P.b)}</div>`:"")}
    ${card("Doanh thu đơn bán kèm",fM(S&&S.d),"","Giá × số lượng các dòng của đơn bán kèm",pp?`${pl}${fM(P&&P.d)} ${chg(S&&S.d,P&&P.d)}</div>`:"")}
    ${card("Tổng đơn thợ BDĐK",fN(S&&S.n),"đơn","Mẫu số, đã lọc trùng mã vận đơn",pp?`${pl}${fN(P&&P.n)} ${chg(S&&S.n,P&&P.n)}</div>`:"")}
   </div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Tỷ lệ bán kèm theo tháng</h3><div class="sub">Đơn bán kèm / đơn thợ BDĐK · ${scopeName()}</div>${lineChart(series,{fmt:v=>fD(v,1)+"%"})}</div>
-   <div class="card"><h3>Tỷ lệ bán kèm theo kho chính</h3><div class="sub">${perLbl(m)} · ${u.length} kho chính, đã gộp kho phụ</div>${brs.length?barH(brs.map(o=>({name:`${BK_MAIN[o.x.code]||o.x.name}`,a:o.s.r*100,t:BK_TARGET*100,ok:o.s.r>=BK_TARGET})),{fmt:v=>fD(v,2)+"%",markLabel:"Target 7%"}).replace(/ · [\d.,]+%<\/text>/g,"</text>"):'<p style="color:var(--muted)">Chưa có số.</p>'}</div>
+   <div class="card"><h3>Tỷ lệ bán kèm theo kho chính</h3><div class="sub">${perLbl(m)} · ${u.length} kho chính, đã gộp kho phụ</div>${brs.length?barH(brs.map(o=>({name:`${BK_MAIN[o.x.code]||o.x.name}`,a:o.s.r*100,t:BKT*100,ok:o.s.r>=BKT})),{fmt:v=>fD(v,2)+"%",markLabel:`Target ${fD(BKT*100,1)}%`}).replace(/ · [\d.,]+%<\/text>/g,"</text>"):'<p style="color:var(--muted)">Chưa có số.</p>'}</div>
   </div>
   <div class="sec">BÁN KÈM THEO ${u.length} KHO CHÍNH <small>${perLbl(m)} · so kỳ trước: ${prevLbl(pp)||"–"} · số kho chính đã gộp các kho phụ cùng tỉnh</small></div>
   <div class="tw"><table><thead><tr><th class="l">Kho chính</th><th>Tổng đơn</th><th>Đơn bán kèm</th><th>Tỷ lệ</th><th>Kỳ trước<div class="code">${prevLbl(pp)}</div></th><th>So kỳ trước</th><th>Tổng doanh thu đơn bán kèm</th><th>So với kỳ trước</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1184,6 +1191,7 @@ function nvAgg(rs,ms){const o={n:rs.length,act:rs.filter(r=>r.tt==="Hoạt độ
 /* định mức NS của kỳ = Σ định mức tháng × số ngày có số / 31 */
 function nvNsT(ms){const t=NV.nsTarget||230;return ms.filter(m=>(NVM.has[m]||[]).includes("ns")).reduce((a,m)=>a+(REAL_NS&&REAL_NS.den[m]?(REAL_NS.target[m]||t)*REAL_NS.den[m]/REAL_NS.so_ngay[m]:t*(m===NVM.cur?(NV.days||31):(NVM.days[m]||31))/31),0)||null}
 function vNV(){
+  const BKT=bkT(ST.month);
   const u=scopeUnits(),m=ST.month,ms=nvMonths(m),pp=prevPer(m),pms=pp?nvMonths(pp):[],nsT=nvNsT(ms),nsTP=pms.length?nvNsT(pms):null;
   const fR=v=>v==null?"–":fD(v*100,1)+"%";const red=(c,t)=>c?`<span style="color:var(--bad);font-weight:700">${t}</span>`:t;
   const cP=(a,b)=>pms.length?chg(a,b):"";                                   /* % thay đổi */
@@ -1201,7 +1209,7 @@ function vNV(){
       return `<tr class="${cls}" ${click?`style="cursor:pointer" onclick="ST.unit='${code}';render()"`:""}><td class="l">${esc(name)} ${click?`<span class="code">${esc(unitBy(code).name)}</span>`:""}</td><td>${fN(a.act)} / ${fN(a.n)}</td>
       <td>${fN(a.don)}${sub(cP(a.don,P&&P.don))}</td><td>${fM(a.dt)}${sub(cP(a.dt,P&&P.dt))}</td>
       <td>${a.nsTho!=null?fD(a.nsTho,0)+` <span class="code">${fR(nsT?a.nsTho/nsT:null)}</span>`:"–"}${sub(P&&P.nsTho!=null&&a.nsTho!=null?cPt(a.nsTho/nsT,P.nsTho/nsTP):"")}</td>
-      <td>${fN(a.bk)}</td><td>${red(a.rBK!=null&&a.rBK<BK_TARGET,fR(a.rBK))}${sub(cPt(a.rBK,P&&P.rBK))}</td><td>${fM(a.bkdt)}${sub(cP(a.bkdt,P&&P.bkdt))}</td>
+      <td>${fN(a.bk)}</td><td>${red(a.rBK!=null&&a.rBK<BKT,fR(a.rBK))}${sub(cPt(a.rBK,P&&P.rBK))}</td><td>${fM(a.bkdt)}${sub(cP(a.bkdt,P&&P.bkdt))}</td>
       <td>${a.s13==null?"–":red(a.s13>0,fN(a.s13))}</td><td>${a.rTC==null?"–":red(a.rTC<NV_TLTC,fR(a.rTC))}</td>
       <td>${a.kn==null?"–":red(a.kn>0,fN(a.kn))}${sub(P&&P.kn!=null&&a.kn!=null?cN(a.kn,P.kn):"")}</td><td>${a.tn==null?"–":red(a.tn>0,fN(a.tn))}${sub(P&&P.tn!=null&&a.tn!=null?cN(a.tn,P.tn):"")}</td>
       <td>${tM(t.gt)} <span class="code">${fN(t.sl)} cái${t.cao?" · "+t.cao+" tồn cao":""}</span></td><td>${t.ng?`<span style="color:var(--bad);font-weight:700">⚠ ${fN(t.ng)}</span> <span class="code">${tM(t.ngGt)}</span>`:"–"}</td></tr>`};
@@ -1219,7 +1227,7 @@ function vNV(){
     return `<tr${r.tt!=="Hoạt động"?' style="opacity:.6"':""}><td class="l"><b>${esc(r.ten)}</b> <span class="code">${esc(r.id)}</span><div class="code">${esc(r.cv)}${r.tt!=="Hoạt động"?" · "+esc(r.tt):""}${r.vao?" · vào "+esc(r.vao):""}</div></td>
     <td>${s.don?fN(s.don):"–"}${sub(s.don||(P&&P.don)?cP(s.don,P&&P.don):"")}</td><td>${s.dt?fM(s.dt):"–"}${sub(s.dt||(P&&P.dt)?cP(s.dt,P&&P.dt):"")}</td>
     <td>${s.ns?fD(s.ns,1):"–"}</td><td>${pn!=null&&s.ns?red(pn<1,fR(pn)):"–"}${sub(pn!=null&&ppn!=null&&s.ns&&P.ns?cPt(pn,ppn):"")}</td>
-    <td>${s.don?fN(s.bk):"–"}</td><td>${s.rBK!=null?red(s.rBK<BK_TARGET,fR(s.rBK)):"–"}${sub(s.rBK!=null&&P&&P.rBK!=null?cPt(s.rBK,P.rBK):"")}</td><td>${s.bkdt?fM(s.bkdt):"–"}</td>
+    <td>${s.don?fN(s.bk):"–"}</td><td>${s.rBK!=null?red(s.rBK<BKT,fR(s.rBK)):"–"}${sub(s.rBK!=null&&P&&P.rBK!=null?cPt(s.rBK,P.rBK):"")}</td><td>${s.bkdt?fM(s.bkdt):"–"}</td>
     <td>${s.sao&&(s.dg||s.notif)?s.sao.map((v,i)=>i>=2&&v?red(1,v):v).join(" / "):"–"}</td><td>${s.sao&&(s.dg||s.notif)?red(s.s13>0,fN(s.s13)):"–"}</td>
     <td>${s.rTC!=null?red(s.rTC<NV_TLTC,fR(s.rTC))+` <span class="code">${fN(s.dg)}/${fN(s.notif)}</span>`:"–"}</td><td>${s.diem!=null?fD(s.diem,1):"–"}</td>
     <td>${s.kn==null?"–":red(s.kn>0,s.kn||"–")}${sub(s.kn!=null&&P&&P.kn!=null&&(s.kn||P.kn)?cN(s.kn,P.kn):"")}</td><td>${s.tn==null?"–":red(s.tn>0,s.tn||"–")}${sub(s.tn!=null&&P&&P.tn!=null&&(s.tn||P.tn)?cN(s.tn,P.tn):"")}</td>
@@ -1234,7 +1242,7 @@ function vNV(){
     ${card("Nhân viên",`${fN(A.act)} <small>/ ${fN(A.n)}</small>`,"đang hoạt động / tổng (gồm QLDV, trưởng ca, CTV)")}
     ${card("Đơn · Doanh thu",`${fN(A.don)} <small>đơn</small>`,`DT ${fM(A.dt)} · SL ${fN(A.sl)}`,null,line(AP?`${cP(A.don,AP.don)} đơn · ${cP(A.dt,AP.dt)} DT`:""))}
     ${card("NS quy đổi / thợ",A.nsTho!=null?fD(A.nsTho,0):"–",nsT?`định mức ${fD(nsT,0)} · ${fR(A.nsTho!=null?A.nsTho/nsT:null)}`:"chưa có số NS kỳ này",A.nsTho!=null&&nsT?A.nsTho<nsT:null,line(AP&&AP.nsTho!=null&&A.nsTho!=null?cPt(A.nsTho/nsT,AP.nsTho/nsTP)+" % định mức":""))}
-    ${card("Tỷ lệ bán kèm",fR(A.rBK),`${fN(A.bk)} / ${fN(A.don)} đơn · target 7% · DT ${fM(A.bkdt)}`,A.rBK!=null?A.rBK<BK_TARGET:null,line(AP?cPt(A.rBK,AP.rBK):""))}
+    ${card("Tỷ lệ bán kèm",fR(A.rBK),`${fN(A.bk)} / ${fN(A.don)} đơn · target ${fR(BKT)} · DT ${fM(A.bkdt)}`,A.rBK!=null?A.rBK<BKT:null,line(AP?cPt(A.rBK,AP.rBK):""))}
     ${card("Đánh giá 1–3 sao",A.s13==null?"–":fN(A.s13),A.s13==null?"chưa có số theo nhân viên kỳ này":`${fN(A.s45)} đánh giá 4–5 sao`,A.s13==null?null:A.s13>0)}
     ${card("Tỷ lệ tiếp cận",fR(A.rTC),A.rTC==null?"chưa có số theo nhân viên kỳ này":`${fN(A.dg)} / ${fN(A.notif)} thông báo · chuẩn ${fR(NV_TLTC)}`,A.rTC!=null?A.rTC<NV_TLTC:null)}
     ${card("Góp ý khiếu nại · Lỗi tay nghề",`${A.kn==null?"–":fN(A.kn)} · ${A.tn==null?"–":fN(A.tn)}`,"phiếu gắn được cho nhân viên",(A.kn||0)+(A.tn||0)>0,line(AP&&AP.kn!=null&&A.kn!=null?`${cN(A.kn,AP.kn)} KN · ${AP.tn!=null&&A.tn!=null?cN(A.tn,AP.tn):"–"} TN`:""))}
