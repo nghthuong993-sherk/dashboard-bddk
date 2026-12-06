@@ -790,7 +790,8 @@ const TABS=[["tong","Tổng quan"],["cl","Chất lượng"],["sl","Sản lượn
 
 /* ===================== LƯU TRỮ ===================== */
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let CFG=Object.assign({thr:100,day:5,cur:12,prod:6},LS.get("bddk.cfg3",{}));
+let CFG=Object.assign({thr:100,day:5,cur:12,prod:6},(()=>{const{day,cur,...rest}=LS.get("bddk.cfg3",{})||{};return rest})());
+/* tháng hiện hành / ngày số liệu luôn theo bản trang (cap-nhat-web.ps1); cấu hình lưu trên máy chỉ giữ ngưỡng, năng suất */
 let STORE=LS.get("bddk.data3",null); /* {rows:{"y|m|code|metric":[t,a]}} */
 let IS_SAMPLE=!STORE;
 let ACTIONS=LS.get("bddk.actions",{});
