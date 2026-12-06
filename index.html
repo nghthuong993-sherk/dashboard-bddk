@@ -1614,11 +1614,42 @@ $("#bTemplate").onclick=()=>{if(!window.XLSX)return toast("Chưa tải được 
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...ALL_METRICS].map(k=>({ChiTieu:k,YNghia:METRIC_HELP[k]}))),"MaChiTieu");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(UNITS.map(u=>({MaDonVi:u.code,Tinh:u.name,Vung:REGIONS[u.region]}))),"DonVi");
   XLSX.writeFile(wb,`Mau nhap BDDK T${ST.month}-${ST.year}.xlsx`)};
+/* Xuất Excel theo tháng (người dùng chốt 06/12/2026): 1) có phí, 2) miễn phí (gói BDĐK): Vùng – Tỉnh – SL, DT từng tháng;
+   3) chất lượng từng tháng; 4) bán kèm: SL đơn bán kèm, DT bán kèm. Phạm vi theo bộ lọc Vùng/Tỉnh; số thực đạt (tháng hiện hành chưa quy đổi). */
+function xlsMonthly(){
+  const y=ST.year,U=scopeUnits();
+  const regs=Object.keys(REGIONS).filter(r=>U.some(u=>u.region===r));
+  /* khối dòng: tỉnh, cộng vùng, tổng */
+  const blocks=[];for(const r of regs){const us=U.filter(u=>u.region===r);us.forEach(u=>blocks.push({vung:REGIONS[r],tinh:u.name,us:[u],k:"u"}));if(us.length>1)blocks.push({vung:REGIONS[r],tinh:"Cộng vùng",us,k:"r"})}
+  if(regs.length>1||(U.length>1&&!blocks.some(b=>b.k==="r")))blocks.push({vung:"TỔNG",tinh:"",us:U,k:"t"});
+  const curNote=m=>m===CFG.cur&&y===2026?` (đến ${CFG.day}/${m})`:"";
+  const fmt=(ws,cols,r0)=>{const rg=XLSX.utils.decode_range(ws["!ref"]);for(let R=r0;R<=rg.e.r;R++)for(let C=2;C<=rg.e.c;C++){const a=XLSX.utils.encode_cell({r:R,c:C});const c=ws[a];if(c&&c.t==="n")c.z=cols[C]||"#,##0"}};
+  const sheet=(title,months,sub,cell,zs)=>{ /* sub = tên cột con mỗi tháng; cell(us,m) → mảng giá trị */
+    const h1=["Vùng","Tỉnh"],h2=["",""],merges=[{s:{r:1,c:0},e:{r:2,c:0}},{s:{r:1,c:1},e:{r:2,c:1}}];const z=[];
+    months.forEach(m=>{merges.push({s:{r:1,c:h1.length},e:{r:1,c:h1.length+sub.length-1}});sub.forEach((s,i)=>{h1.push(i?"":`T${m}/${y}${curNote(m)}`);h2.push(s);z[h1.length-1]=zs[i]})});
+    const aoa=[[title],h1,h2];for(const b of blocks){const row=[b.vung,b.tinh];months.forEach(m=>row.push(...cell(b.us,m)));aoa.push(row)}
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!merges"]=merges;ws["!cols"]=[{wch:20},{wch:20},...h1.slice(2).map(()=>({wch:14}))];fmt(ws,z,3);return ws};
+  const sdMonths=[...Array(12)].map((_,i)=>i+1).filter(m=>(y<2026||m<=CFG.cur||y>2026)&&sum(UNITS,m,"SL",y)[1]!=null);
+  const grpSum=(us,m,gs,pre)=>{let v=null;for(const g of gs){const r=sum(us,m,pre+g,y)[1];if(r!=null)v=(v||0)+r}return v};
+  const CP=["VSML","TLLN","VSMG","VSK"],MP=["BDVS","BDTL"];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,sheet(`SẢN LƯỢNG – DOANH THU CÓ PHÍ (khách lẻ: VS máy lạnh, thay lõi lọc nước, VS máy giặt, VS khác) – ${scopeName()}`,sdMonths,["Sản lượng","Doanh thu (đ)"],(us,m)=>[grpSum(us,m,CP,"SV_"),grpSum(us,m,CP,"DT_")],["#,##0","#,##0"]),"Co phi");
+  XLSX.utils.book_append_sheet(wb,sheet(`SẢN LƯỢNG – DOANH THU MIỄN PHÍ (gói BDĐK: VS máy lạnh, thay lõi lọc; DT nội bộ) – ${scopeName()}`,sdMonths,["Sản lượng","Doanh thu (đ)"],(us,m)=>[grpSum(us,m,MP,"SV_"),grpSum(us,m,MP,"DT_")],["#,##0","#,##0"]),"Mien phi");
+  /* chất lượng: mỗi tiêu chí 1 khối dòng */
+  {const qMonths=[...Array(12)].map((_,i)=>i+1).filter(m=>QC.some(q=>qAgg(UNITS,m,q)[1]!=null));
+   const h1=["Vùng","Tỉnh","Tiêu chí","Đơn vị"],h2=["","","",""],merges=[0,1,2,3].map(c=>({s:{r:1,c},e:{r:2,c}}));
+   qMonths.forEach(m=>{merges.push({s:{r:1,c:h1.length},e:{r:1,c:h1.length+2}});h1.push(`T${m}/${y}`,"","");h2.push("KPI","Thực đạt","Đánh giá")});
+   const aoa=[[`CHẤT LƯỢNG TỪNG THÁNG – ${scopeName()}`],h1,h2];
+   for(const b of blocks)for(const q of QC){const row=[b.vung,b.tinh,q.name,q.unit];qMonths.forEach(m=>{const[t,a]=qAgg(b.us,m,q);const ok=qOk(q,t,a);row.push(t==null?null:+(+t).toFixed(q.dec||2),a==null?null:+(+a).toFixed(q.dec||2),ok==null?"":ok?"ĐẠT":"KHÔNG ĐẠT")});aoa.push(row)}
+   const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!merges"]=merges;ws["!cols"]=[{wch:20},{wch:20},{wch:26},{wch:7},...h1.slice(4).map(()=>({wch:11}))];XLSX.utils.book_append_sheet(wb,ws,"Chat luong")}
+  /* bán kèm */
+  {const bMonths=[...Array(12)].map((_,i)=>i+1).filter(m=>bkGet(UNITS,m));
+   XLSX.utils.book_append_sheet(wb,sheet(`BÁN KÈM – ${scopeName()} (đơn thợ BDĐK, đơn bán kèm, doanh thu đơn bán kèm)`,bMonths,["Tổng đơn thợ BDĐK","SL đơn bán kèm","Tỷ lệ","Target","DT bán kèm (đ)"],(us,m)=>{const s=bkGet(us,m);return s?[s.n,s.b,s.r,bkTi(m,y),s.d]:[null,null,null,bkTi(m,y),null]},["#,##0","#,##0","0.00%","0.0%","#,##0"]),"Ban kem")}
+  const rows=Object.entries(DATA.rows).map(([k,v])=>{const[yy,m,c,mt]=k.split("|");return{Nam:+yy,Thang:+m,MaDonVi:c,Tinh:unitBy(c)?.name,ChiTieu:mt,Target:v[0],ThucDat:v[1]}});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"DuLieu");
+  return wb}
 $("#bExport").onclick=()=>{if(!window.XLSX)return toast("Chưa tải được thư viện Excel.");
-  const rows=Object.entries(DATA.rows).map(([k,v])=>{const[y,m,c,mt]=k.split("|");return{Nam:+y,Thang:+m,MaDonVi:c,Tinh:unitBy(c)?.name,ChiTieu:mt,Target:v[0],ThucDat:v[1]}});
-  const sumRows=UNITS.map(u=>{const S=summary([u],ST.month);return{Tinh:u.name,Ma:u.code,ChatLuong:`${S.qOkN}/${S.qN}`,SL_Target:S.sl[0],SL_DuKien:S.slP,DonGia:Math.round(S.dgA||0),ChiPhi:S.cpP,DinhMuc:S.cp[0],DT_DuKien:S.dtP,DT_Target:S.dt[0],Diem:score(S)}});
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sumRows),`TongHop T${ST.month}`);XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"DuLieu");
-  XLSX.writeFile(wb,`BDDK TB-DH T${ST.month}-${ST.year}.xlsx`)};
+  XLSX.writeFile(xlsMonthly(),`BDDK ${ST.region==="ALL"?"3 vung":ST.region} ${ST.unit==="ALL"?"":ST.unit+" "}T${CFG.cur}-${ST.year} (den ${CFG.day}-${CFG.cur}).xlsx`)};
 $("#bSaveJson").onclick=()=>{const b=new Blob([JSON.stringify({DATA,CFG,ACTIONS})],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="bddk-du-lieu.json";a.click()};
 $("#bLoadJson").onclick=()=>$("#fileJ").click();
 $("#fileJ").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";try{const o=JSON.parse(await f.text());if(!o.DATA?.rows)throw new Error("thiếu DATA.rows");DATA=withReal(o.DATA);CFG=Object.assign(CFG,o.CFG||{});ACTIONS=o.ACTIONS||{};IS_SAMPLE=false;LS.set("bddk.data3",DATA);LS.set("bddk.cfg3",CFG);LS.set("bddk.actions",ACTIONS);render();toast("Đã nạp file JSON")}catch(err){toast("File JSON không hợp lệ: "+err.message)}};
