@@ -807,7 +807,7 @@ function sample(){
   for(let m=1;m<=11;m++)for(const u of UNITS){
     const k=(x)=>`${y}|${m}|${u.code}|${x}`;
     const tSL=Math.round(900*u.w*season[m-1]);
-    const part=m===CFG.cur?CFG.day/30:1;
+    const part=m===CFG.cur?CFG.day/dimCur():1;
     const ach=.82+rnd()*.3;
     let aSL=0,dtAll=0;
     for(const sv of SVC){const t=Math.round(tSL*mix[sv.key]);const a=Math.round(t*ach*part*(0.9+rnd()*.2));rows[k(sv.key)]=[t,a];aSL+=a;dtAll+=a*price[sv.key]*(0.95+rnd()*.1)}
@@ -877,7 +877,7 @@ function get(y,m,c,k){
     const w=r=>r[2]||1;let W=0,T=0,A=0,N=0,B=0,cnt=true;for(const[,r]of ok){W+=w(r);T+=(r[0]??0)*w(r);A+=r[1]*w(r);if(r[2]!=null&&r[3]!=null){N+=r[2];B+=r[3]}else cnt=false}
     return[T/W,(!q.score&&cnt&&N)?(1-B/N)*100:A/W,cnt?N:null,cnt?B:null]}
   if(k==="THO"){const av=i=>{const v=rs.map(x=>x[1][i]).filter(v=>v!=null);return v.length?v.reduce((a,b)=>a+ +b,0)/v.length:null};return[av(0),av(1)]}
-  let T=null,A=null,AT=null;for(const[i,r]of rs){if(r[0]!=null)T=(T||0)+ +r[0];if(r[1]!=null){const v=(i===CFG.cur&&y===2026?r[1]*30/Math.max(1,CFG.day):+r[1]);A=(A||0)+v;if(r[0]!=null)AT=(AT||0)+v}}
+  let T=null,A=null,AT=null;for(const[i,r]of rs){if(r[0]!=null)T=(T||0)+ +r[0];if(r[1]!=null){const v=(i===CFG.cur&&y===2026?r[1]*dimCur()/Math.max(1,CFG.day):+r[1]);A=(A||0)+v;if(r[0]!=null)AT=(AT||0)+v}}
   const o=[T,A];o.tg=AT;return o}
 function sum(units,m,k,y=ST.year){let t=null,a=null,at=null;for(const u of units){const r=get(y,m,u.code,k);if(!r)continue;if(r[0]!=null)t=(t||0)+ +r[0];if(r[1]!=null){a=(a||0)+ +r[1];if(r.tg!==undefined){if(r.tg!=null)at=(at||0)+r.tg}else if(r[0]!=null)at=(at||0)+ +r[1]}}const o=[t,a];o.tg=at;return o}
 function dtSum(units,m){let t=null,a=null,at=null;for(const g of DTG){const r=sum(units,m,g.key);if(r[0]!=null)t=(t||0)+r[0];if(r[1]!=null)a=(a||0)+r[1];if(r.tg!=null)at=(at||0)+r.tg}const o=[t,a];o.tg=at;return o}
@@ -897,7 +897,9 @@ function qAgg(units,m,q){
   return[T/W,(!q.score&&cnt&&N)?(1-B/N)*100:A/W];
 }
 function qOk(q,t,a){if(t==null||a==null)return null;return q.rev?a<=t:a>=t-1e-9}
-const proj=(m,a)=>a==null?null:(m===CFG.cur&&ST.year===2026?a*30/Math.max(1,CFG.day):a);
+/* số ngày của tháng hiện hành (T12 = 31), dùng để quy đổi dự kiến cả tháng */
+function dimCur(){return new Date(2026,CFG.cur,0).getDate()}
+const proj=(m,a)=>a==null?null:(m===CFG.cur&&ST.year===2026?a*dimCur()/Math.max(1,CFG.day):a);
 function rate(t,a){return t&&a!=null?a/t:null}
 function okNorm(r){return r==null?null:r>=CFG.thr/100}
 function pill(ok,txtOk="ĐẠT",txtBad="KHÔNG ĐẠT"){return ok==null?'<span class="pill na">CHƯA CÓ SỐ</span>':ok?`<span class="pill ok">${txtOk}</span>`:`<span class="pill bad">${txtBad}</span>`}
@@ -1045,7 +1047,7 @@ function vDV(){
 function cpGet(units,m,phi=null,loai=null){
   if(!REAL_CP)return null;let y=ST.year;if(isPer(m)&&m.startsWith("C:"))y=+m.split(":")[1];
   const o=Object.fromEntries(REAL_CP.cols.map(c=>[c,0]));let has=false;
-  for(const i of monthsOf(m,y)){const f=i===CFG.cur&&y===2026?30/Math.max(1,CFG.day):1; /* tháng hiện hành quy đổi cả tháng (dự kiến) như sản lượng, doanh thu */
+  for(const i of monthsOf(m,y)){const f=i===CFG.cur&&y===2026?dimCur()/Math.max(1,CFG.day):1; /* tháng hiện hành quy đổi cả tháng (dự kiến) như sản lượng, doanh thu */
    for(const u of units){
     if(phi==null){const r=REAL_CP.d[`${y}|${i}|${u.code}`];if(!r)continue;has=true;REAL_CP.cols.forEach((c,j)=>o[c]+=r[j]*f)}
     else for(const k in REAL_CP.p){const p=k.split("|");if(+p[0]!==y||+p[1]!==i||p[2]!==u.code||p[3]!==phi||(loai!=null&&p[4]!==loai))continue;has=true;REAL_CP.cols.forEach((c,j)=>o[c]+=REAL_CP.p[k][j]*f)}}}
