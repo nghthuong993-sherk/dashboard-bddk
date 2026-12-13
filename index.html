@@ -937,8 +937,11 @@ const fQ=(q,v)=>v==null?"–":(q.unit==="%"?fD(v,q.dec||1)+"%":fD(v,q.dec||1));
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const unitBy=c=>UNITS.find(u=>u.code===c);
 function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
-function scopeUnits(){return UNITS.filter(u=>(ST.region==="ALL"||u.region===ST.region)&&(ST.unit==="ALL"||u.code===ST.unit))}
-function scopeName(){if(ST.unit!=="ALL")return unitBy(ST.unit).name;if(ST.region!=="ALL")return REGIONS[ST.region];return"Tổng 3 vùng"}
+const REG_GROUPS={TBDH:{name:"Trung Bộ + Duyên Hải",regs:["VTB","VDH"]}};
+function inRegion(u){return ST.region==="ALL"||(REG_GROUPS[ST.region]?REG_GROUPS[ST.region].regs.includes(u.region):u.region===ST.region)}
+function multiReg(){return ST.region==="ALL"||!!REG_GROUPS[ST.region]}
+function scopeUnits(){return UNITS.filter(u=>inRegion(u)&&(ST.unit==="ALL"||u.code===ST.unit))}
+function scopeName(){if(ST.unit!=="ALL")return unitBy(ST.unit).name;if(ST.region!=="ALL")return REG_GROUPS[ST.region]?.name||REGIONS[ST.region];return"Tổng 3 vùng"}
 /* ===================== KỲ XEM: tháng (số 1–12), quý ("Q1"–"Q4"), cả năm ("Y") =====================
    Quý / năm = lũy kế các tháng trong kỳ, tính đến tháng hiện hành (Cấu hình); tháng hiện hành được quy đổi cả tháng theo số ngày.
    Chất lượng: tỷ lệ = 1 − Σlỗi/Σđơn, điểm = bình quân theo số đơn; số thợ: bình quân các tháng. */
@@ -1101,7 +1104,7 @@ function unitTable(cols,m){
   const u=scopeUnits();let rows="";let lastReg="";
   const line=(name,code,us,cls)=>`<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${cols.map(c=>c.f(us,m)).join("")}</tr>`;
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&ST.region==="ALL"){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}rows+=line(x.name,x.code,[x],"")}
+  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}rows+=line(x.name,x.code,[x],"")}
   return `<div class="tw"><table><thead><tr><th class="l">Đơn vị</th>${cols.map(c=>`<th>${c.h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function vSL(){
@@ -1297,11 +1300,11 @@ function vBK(){
     return `<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BKT:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td><td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
   let rows="";let lastReg="";
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&ST.region==="ALL"){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
+  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
     rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"")}
   const brs=u.map(x=>({x,s:bkGet([x],m)})).filter(o=>o.s&&o.s.r!=null).sort((a,b)=>b.s.r-a.s.r);
   const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>ms.includes(i)?bkTi(i)*100:null)}];
-  if(ST.unit==="ALL"&&ST.region==="ALL")Object.keys(REGIONS).forEach((r,i)=>series.push({name:REGIONS[r],color:["var(--c3)","var(--c4)","var(--c5)"][i],dash:1,data:M12(k=>{const s=bkGet(UNITS.filter(z=>z.region===r),k);return s&&s.r!=null?s.r*100:null})}));
+  if(ST.unit==="ALL"&&multiReg())Object.keys(REGIONS).forEach((r,i)=>{if(!UNITS.some(z=>z.region===r&&inRegion(z)))return;series.push({name:REGIONS[r],color:["var(--c3)","var(--c4)","var(--c5)"][i],dash:1,data:M12(k=>{const s=bkGet(UNITS.filter(z=>z.region===r),k);return s&&s.r!=null?s.r*100:null})})});
   return `<div class="grid kpis">
    ${kpiCard("Tỷ lệ bán kèm",fR(S&&S.r),"",`Target ${fR(BKT)} · ${perLbl(m)}${cur}`,S&&S.r!=null?S.r/BKT:null,S&&S.r!=null?S.r>=BKT:null,pp?`${pl}${fR(P&&P.r)} ${dPt(S,P)}</div>`:"")}
    ${card("Đơn bán kèm",fN(S&&S.b),"đơn","Phòng ban BP Bảo Dưỡng Định Kỳ - THỢ DienmayXanh",pp?`${pl}${fN(P&&P.b)} ${chg(S&&S.b,P&&P.b)}</div>`:"")}
@@ -1377,7 +1380,7 @@ function vNV(){
       <td>${a.kn==null?"–":red(a.kn>0,fN(a.kn))}${sub(P&&P.kn!=null&&a.kn!=null?cN(a.kn,P.kn):"")}</td><td>${a.tn==null?"–":red(a.tn>0,fN(a.tn))}${sub(P&&P.tn!=null&&a.tn!=null?cN(a.tn,P.tn):"")}</td>
       <td>${tM(t.gt)} <span class="code">${fN(t.sl)} cái${t.cao?" · "+t.cao+" tồn cao":""}</span></td><td>${t.ng?`<span style="color:var(--bad);font-weight:700">⚠ ${fN(t.ng)}</span> <span class="code">${tM(t.ngGt)}</span>`:"–"}</td></tr>`};
     let rows=row(scopeName(),"",NV.rows.filter(r=>u.some(x=>x.code===r.kho)),"tot",false);let last="";
-    for(const x of u){if(x.region!==last&&ST.region==="ALL"){rows+=row(REGIONS[x.region],"",NV.rows.filter(r=>unitBy(r.kho)?.region===x.region),"reg",false);last=x.region}
+    for(const x of u){if(x.region!==last&&multiReg()){rows+=row(REGIONS[x.region],"",NV.rows.filter(r=>unitBy(r.kho)?.region===x.region),"reg",false);last=x.region}
       rows+=row("Kho "+(BK_MAIN[x.code]||x.name),x.code,NV.rows.filter(r=>r.kho===x.code),"",true)}
     return `<div class="sec">NHÂN VIÊN THEO 12 KHO CHÍNH <small>${esc(perLbl(m))}${prevTxt?" · "+prevTxt:""} · bấm vào kho (hoặc chọn Tỉnh ở bộ lọc) để xem từng nhân viên</small></div>
     <div class="tw"><table><thead><tr><th class="l">Kho</th><th>NV hoạt động / tổng</th><th>Đơn thực hiện</th><th>Doanh thu</th><th>NS quy đổi / thợ</th><th>Đơn bán kèm</th><th>Tỷ lệ bán kèm</th><th>DT bán kèm</th><th>Đánh giá 1–3 sao</th><th>Tỷ lệ tiếp cận</th><th>Góp ý khiếu nại</th><th>Lỗi tay nghề</th><th>Tồn lõi lọc (lũy kế)</th><th>Người ngoài DS giữ tồn</th></tr></thead><tbody>${rows}</tbody></table></div>${note}${tkNote}`}
@@ -1490,7 +1493,7 @@ function actionItems(m){const items=[];
   return items.map(o=>{const a=ACTIONS[`${ST.year}|${m}|${o.x.code}|${o.k}`]||{};return Object.assign(o,{hd:a.hd||SUGGEST[o.k]||"",pt:a.pt||"",st:a.st||"Đang xử lý"})})}
 function unitRows(f){/* dòng tổng phạm vi, dòng vùng, dòng tỉnh */
   const U=scopeUnits();const rows=[];let last="";
-  if(ST.unit==="ALL"&&ST.region==="ALL")rows.push({name:"TỔNG 2 VÙNG",us:U,kind:"tot"});
+  if(ST.unit==="ALL"&&multiReg())rows.push({name:ST.region==="ALL"?"TỔNG 3 VÙNG":"TỔNG "+REG_GROUPS[ST.region].name.toUpperCase(),us:U,kind:"tot"});
   for(const x of U){if(ST.unit==="ALL"&&x.region!==last){rows.push({name:REGIONS[x.region].toUpperCase(),us:UNITS.filter(z=>z.region===x.region),kind:"reg"});last=x.region}rows.push({name:x.name,us:[x],kind:"u"})}
   return rows.map(r=>f(r));
 }
@@ -1660,8 +1663,8 @@ function fillFilters(){
   const ms=monthsWithData();const has=p=>(isPer(p)?monthsOf(p):[p]).some(i=>ms.includes(i));if(!has(ST.month))ST.month=ms[ms.length-1]||1;
   const opt=(v,l)=>`<option value="${v}" ${v===ST.month?"selected":""} ${has(v)?"":"disabled"}>${l}${has(v)?"":" (chưa có)"}</option>`;
   $("#fMonth").innerHTML=`<optgroup label="Tháng">${Array.from({length:12},(_,i)=>opt(i+1,"Tháng "+(i+1))).join("")}</optgroup><optgroup label="Quý (lũy kế)">${["Q1","Q2","Q3","Q4"].map(q=>opt(q,"Quý "+q[1])).join("")}</optgroup><optgroup label="Cả năm">${opt("Y","Cả năm (lũy kế)")}</optgroup>`;
-  $("#fRegion").innerHTML=`<option value="ALL">Tổng 3 vùng</option>`+Object.entries(REGIONS).map(([k,v])=>`<option value="${k}" ${ST.region===k?"selected":""}>${v}</option>`).join("");
-  const us=UNITS.filter(u=>ST.region==="ALL"||u.region===ST.region);if(ST.unit!=="ALL"&&!us.find(u=>u.code===ST.unit))ST.unit="ALL";
+  $("#fRegion").innerHTML=`<option value="ALL">Tổng 3 vùng</option>`+Object.entries(REG_GROUPS).map(([k,g])=>`<option value="${k}" ${ST.region===k?"selected":""}>${g.name}</option>`).join("")+Object.entries(REGIONS).map(([k,v])=>`<option value="${k}" ${ST.region===k?"selected":""}>${v}</option>`).join("");
+  const us=UNITS.filter(inRegion);if(ST.unit!=="ALL"&&!us.find(u=>u.code===ST.unit))ST.unit="ALL";
   $("#fUnit").innerHTML=`<option value="ALL">Tất cả tỉnh</option>`+us.map(u=>`<option value="${u.code}" ${ST.unit===u.code?"selected":""}>${u.name} (${u.code})</option>`).join("");
 }
 function render(){
