@@ -1747,6 +1747,35 @@ function xlsMonthly(){
   /* bán kèm */
   {const bMonths=[...Array(12)].map((_,i)=>i+1).filter(m=>bkGet(UNITS,m));
    XLSX.utils.book_append_sheet(wb,sheet(`BÁN KÈM – ${scopeName()} (đơn thợ BDĐK, đơn bán kèm, doanh thu đơn bán kèm)`,bMonths,["Tổng đơn thợ BDĐK","SL đơn bán kèm","Tỷ lệ","Target","DT bán kèm (đ)"],(us,m)=>{const s=bkGet(us,m);return s?[s.n,s.b,s.r,bkTi(m,y),s.d]:[null,null,null,bkTi(m,y),null]},["#,##0","#,##0","0.00%","0.0%","#,##0"]),"Ban kem")}
+  /* theo ngày (người dùng chốt 13/12/2026): bảng phẳng tỉnh × ngày + lũy kế theo vùng, để lấy số cùng kỳ (vd 1–12/11) */
+  if(REAL_DAY&&REAL_DAY.year===y){
+    const G=REAL_DAY.g,gi=g=>G.indexOf(g),gName=g=>(GRP.find(x=>x.g===g)||{}).name||g;
+    const dMonths=[...new Set(Object.keys(REAL_DAY.sd).map(k=>+k.split("|")[0]))].sort((a,b)=>a-b);
+    const dim=m=>{const d=new Date(y,m,0).getDate();return m===CFG.cur&&y===2026?Math.min(d,CFG.day):d};
+    const val=(us,m,d)=>{const v=daySD(us,m,d),b=dayBK(us,m,d);if(!v&&!b)return null;const o=v||Array(12).fill(0);
+      const sl=k=>o[gi(k)]||0,dt=k=>o[6+gi(k)]||0;
+      return{g:G.map(k=>[sl(k),dt(k)]),slCP:CP.reduce((a,k)=>a+sl(k),0),dtCP:CP.reduce((a,k)=>a+dt(k),0),slMP:MP.reduce((a,k)=>a+sl(k),0),dtMP:MP.reduce((a,k)=>a+dt(k),0),bk:b}};
+    /* 1) chi tiết tỉnh × ngày */
+    const head=["Năm","Tháng","Ngày","Ngày (dd/mm/yyyy)","Vùng","Mã đơn vị","Tỉnh",...G.flatMap(k=>["SL "+gName(k),"DT "+gName(k)]),"SL có phí","DT có phí","SL miễn phí (gói BDĐK)","DT miễn phí","SL tổng","DT tổng","LK tháng SL tổng","LK tháng DT tổng","Đơn thợ BDĐK","Đơn bán kèm","DT bán kèm"];
+    const aoa=[head];
+    for(const m of dMonths)for(const u of U){let lkS=0,lkD=0;for(let d=1;d<=dim(m);d++){const r=val([u],m,d);const sT=r?r.slCP+r.slMP:0,dT=r?r.dtCP+r.dtMP:0;lkS+=sT;lkD+=dT;if(!r)continue;
+      aoa.push([y,m,d,`${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}/${y}`,REGIONS[u.region],u.code,u.name,...r.g.flat(),r.slCP,r.dtCP,r.slMP,r.dtMP,sT,dT,lkS,lkD,r.bk?r.bk.n:null,r.bk?r.bk.b:null,r.bk?r.bk.d:null])}}
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=head.map((h,i)=>({wch:i<4?(i===3?12:6):i<7?(i===5?10:18):14}));ws["!autofilter"]={ref:ws["!ref"]};
+    fmt(ws,[],1);XLSX.utils.book_append_sheet(wb,ws,"Theo ngay");
+    /* 2) lũy kế từ đầu tháng đến từng ngày, theo phạm vi vùng */
+    const scopes=[];const rs=Object.keys(REGIONS).filter(r=>U.some(u=>u.region===r));
+    rs.forEach(r=>scopes.push([REGIONS[r],U.filter(u=>u.region===r)]));
+    const tb=U.filter(u=>u.region==="VTB"||u.region==="VDH");if(rs.includes("VTB")&&rs.includes("VDH"))scopes.push(["Trung Bộ + Duyên Hải",tb]);
+    const isTB=rs.length===2&&rs.includes("VTB")&&rs.includes("VDH");if(rs.length>1&&!isTB)scopes.push(["Tổng "+rs.length+" vùng",U,true]);
+    const h2=["Năm","Tháng","Đến ngày","Kỳ","Phạm vi","SL có phí","DT có phí","SL miễn phí","DT miễn phí","SL tổng","DT tổng","SL trong ngày","DT trong ngày","Đơn thợ BDĐK","Đơn bán kèm","Tỷ lệ bán kèm","DT bán kèm"];const a2=[h2];
+    const hasM=(us,m)=>{for(let d=1;d<=dim(m);d++)if(daySD(us,m,d)||dayBK(us,m,d))return true;return false};
+    for(const m of dMonths)for(const[nm,us,tot]of scopes){if(tot&&!rs.every(r=>hasM(U.filter(u=>u.region===r),m)))continue;const c=Array(9).fill(0),buf=[];let any=false;for(let d=1;d<=dim(m);d++){const r=val(us,m,d);if(r)any=true;
+      if(r){c[0]+=r.slCP;c[1]+=r.dtCP;c[2]+=r.slMP;c[3]+=r.dtMP;if(r.bk){c[4]+=r.bk.n;c[5]+=r.bk.b;c[6]+=r.bk.d}}
+      buf.push([y,m,d,`1–${d}/${m}/${y}`,nm,c[0],c[1],c[2],c[3],c[0]+c[2],c[1]+c[3],r?r.slCP+r.slMP:0,r?r.dtCP+r.dtMP:0,c[4],c[5],c[4]?c[5]/c[4]:null,c[6]].slice(0));if(d===dim(m)&&any)a2.push(...buf)}}
+    const w2=XLSX.utils.aoa_to_sheet(a2);w2["!cols"]=h2.map((h,i)=>({wch:i===3?16:i===4?22:i<3?7:13}));w2["!autofilter"]={ref:w2["!ref"]};
+    fmt(w2,{15:"0.00%"},1);XLSX.utils.book_append_sheet(wb,w2,"Luy ke theo ngay");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Ghi chú sheet theo ngày"],["Nguồn",SD_SOURCE],["Cách tính ngày",DAY_NOTE],["Theo ngay","1 dòng = 1 tỉnh × 1 ngày có đơn. LK tháng = cộng dồn từ ngày 1 của tháng đến ngày đó."],["Luy ke theo ngay","1 dòng = 1 phạm vi × 1 ngày: số cộng dồn từ ngày 1 của tháng. Ví dụ cùng kỳ 1–12/11: lọc Tháng = 11, Đến ngày = 12. Dòng tổng các vùng chỉ có ở tháng mà vùng nào cũng có số theo ngày (Đông Nam Bộ hiện chỉ có số theo ngày T1–T6 và T12)."],["Chất lượng","Báo cáo chất lượng chỉ có số theo tháng (lũy kế tới ngày chốt), không có chi tiết từng ngày."]]),"Ghi chu ngay");
+  }
   const rows=Object.entries(DATA.rows).map(([k,v])=>{const[yy,m,c,mt]=k.split("|");return{Nam:+yy,Thang:+m,MaDonVi:c,Tinh:unitBy(c)?.name,ChiTieu:mt,Target:v[0],ThucDat:v[1]}});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"DuLieu");
   return wb}
