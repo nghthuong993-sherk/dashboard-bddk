@@ -1127,10 +1127,12 @@ function tgSec(m){
     return `<tr class="${cls}" ${attrs}><td class="l">${name}</td><td>${fN(Math.round(n))} <span class="code">/ ${fN(Math.round(na))}</span></td><td><b>${fD(tb,1)}</b></td><td>${pv?fD(pv[1],1)+" "+chg(tb,pv[1],{rev:true}):"–"}</td><td>${fD(kpi,1)}</td><td>${r==null?"–":fP(r)} ${w}</td><td style="color:${nk&&hi/nk>.3?"var(--bad)":"inherit"}">${nk?fP(hi/nk):"–"}</td><td>${nk?fP(lo/nk):"–"}</td></tr>`};
   const inU=new Set(scopeUnits().map(u=>u.code));
   const khos=UNITS.map(u=>u.code).filter(u=>inU.has(u)&&S["U|"+u+"|"+g]);
-  /* xếp nhân viên từ đáp ứng KPI tốt nhất → tệ nhất (người dùng yêu cầu 15/12/2026): TB/KPI tăng dần; người < MINSP SP hợp lệ hoặc chưa có KPI xếp cuối */
+  /* xếp nhân viên theo đáp ứng KPI (người dùng yêu cầu 15/12/2026, nhóm nhanh >20% xếp sau nhóm ±20%); người < MINSP SP hợp lệ hoặc chưa có KPI xếp cuối */
   const MINSP=10,rk=v=>v&&v[1]!=null&&v[2]&&v[0]>=MINSP?v[1]/v[2]:null;
   const nvOf=u=>Object.keys(S).filter(x=>x.startsWith("N|"+u+"/")&&x.endsWith("|"+g)).map(x=>x.split("|")[1]).sort((a,b)=>{const va=S["N|"+a+"|"+g],vb=S["N|"+b+"|"+g],ra=rk(va),rb=rk(vb);
-    return ra!=null&&rb!=null?ra-rb:ra!=null?-1:rb!=null?1:vb[3]-va[3]});
+    /* nhóm 0: trong ±20% (TB/KPI tăng dần) · nhóm 1: nhanh hơn KPI >20% (gần KPI trước) · nhóm 2: chậm hơn KPI >20% (TB/KPI tăng dần) · cuối: ít dữ liệu */
+    const tier=r=>r==null?3:r<1-tol?1:r>1+tol?2:0,ta=tier(ra),tb=tier(rb);
+    return ta!==tb?ta-tb:ta===3?vb[3]-va[3]:ta===1?rb-ra:ra-rb});
   /* bấm nhân viên: số đơn, SP và TB phút theo nhóm hàng (người dùng yêu cầu 15/12/2026); v[7]=đơn tất cả, v[8]=đơn hợp lệ */
   const nvDet=(x,id)=>{const hs=(REAL_TG.nhom||[]).map(n=>[n,S["N|"+x+"|h:"+n]]).filter(z=>z[1]&&z[1][3]).sort((a,b)=>b[1][3]-a[1][3]);if(!hs.length)return"";
     const all=S["N|"+x+"|*"],row=(n,v,b)=>{const[c,tb,kpi,na,,,,dn,dok]=v,r=tb!=null&&kpi?tb/kpi:null,pd=tb!=null&&dok?tb*c/dok:null;
@@ -1150,7 +1152,7 @@ function tgSec(m){
   const nhRows=(REAL_TG.nhom||[]).map(n=>{const v=S[sk+"|h:"+n];if(!v||!v[3])return null;const pv=P&&!(sk==="T|ALL"&&S["R|DNB|*"]&&!P["R|DNB|*"])&&P[sk+"|h:"+n];const[c,tb,kpi,na,nk,hi,lo]=v;const r=tb!=null&&kpi?tb/kpi:null;
     const w=!c?'<span class="pill na">KHÔNG CÓ ĐƠN HỢP LỆ</span>':r==null?'<span class="pill na">CHƯA CÓ KPI</span>':r>1+tol?'<span class="pill bad">CAO HƠN KPI</span>':r<1-tol?'<span class="pill warn">THẤP HƠN KPI</span>':'<span class="pill ok">TRONG ±20%</span>';
     return [na,`<tr data-tgh="h:${esc(n)}" style="cursor:pointer${g==="h:"+n?";background:var(--brand-soft)":""}"><td class="l">${esc(n)}</td><td>${fN(Math.round(c))} <span class="code">/ ${fN(Math.round(na))}</span></td><td><b>${fD(tb,1)}</b></td><td>${pv?fD(pv[1],1)+" "+chg(tb,pv[1],{rev:true}):"–"}</td><td>${fD(kpi,1)}</td><td>${r==null?"–":fP(r)} ${w}</td><td style="color:${nk&&hi/nk>.3?"var(--bad)":"inherit"}">${nk?fP(hi/nk):"–"}</td><td>${nk?fP(lo/nk):"–"}</td></tr>`]}).filter(Boolean).sort((x,y)=>y[0]-x[0]).map(x=>x[1]).join("");
-  return head+`<div style="margin:0 0 8px">Dịch vụ:${sel} <span class="code" style="margin-left:8px">Bấm vào vùng để xem kho, bấm vào kho để xem nhân viên, bấm vào nhân viên để xem số đơn và thời gian theo nhóm hàng. Nhân viên xếp từ đáp ứng KPI tốt nhất (TB/KPI thấp nhất) đến tệ nhất; người dưới 10 SP hợp lệ hoặc chưa có KPI xếp cuối</span></div>
+  return head+`<div style="margin:0 0 8px">Dịch vụ:${sel} <span class="code" style="margin-left:8px">Bấm vào vùng để xem kho, bấm vào kho để xem nhân viên, bấm vào nhân viên để xem số đơn và thời gian theo nhóm hàng. Nhân viên xếp theo đáp ứng KPI: trong ±20% trước, rồi nhanh hơn KPI >20%, rồi chậm hơn KPI >20% (chậm nhất cuối); người dưới 10 SP hợp lệ hoặc chưa có KPI xếp cuối cùng</span></div>
   <div class="tw"><table><thead><tr><th class="l">Vùng / Kho đại diện / Nhân viên</th><th>SP hợp lệ / tất cả</th><th>TB (phút/SP)</th><th>Cùng kỳ <div class="code">${pLbl}</div></th><th>KPI (phút/SP)</th><th>TB / KPI</th><th>% SP chậm hơn KPI &gt;20%</th><th>% SP nhanh hơn KPI &gt;20%</th></tr></thead><tbody>${rows}</tbody></table></div>
   <h3 style="margin:16px 0 6px">Chi tiết theo nhóm hàng · ${esc(scopeName())}</h3>
   <div class="code" style="margin-bottom:6px">Bấm vào một nhóm hàng để xem vùng → kho → nhân viên của riêng nhóm đó ở bảng trên</div>
