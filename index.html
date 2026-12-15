@@ -1742,43 +1742,38 @@ document.getElementById("view").addEventListener("click",e=>{if(e.target.closest
 const REAL_VT=(()=>{try{return JSON.parse(document.getElementById("realVT").textContent)}catch(e){return null}})();
 function vVT(){
   if(!REAL_VT)return `<div class="card"><p>Chưa có dữ liệu xếp loại vượt trội.</p></div>`;
-  const V=REAL_VT,MS=V.months,us=scopeUnits().map(x=>x.code),inS=o=>us.includes(o.u);
-  const sel=MS.includes(ST.month)&&ST.year===2026?ST.month:null,last=sel||MS[MS.length-1];
-  const ql=V.ql.filter(inS).sort((a,b)=>a.reg.localeCompare(b.reg)*-1||a.lk[1]-b.lk[1]),nv=V.nv.filter(inS);
+  const V=REAL_VT,MS=V.months,m=ST.month;
+  if(ST.year!==2026||!MS.includes(m))return `<div class="card"><p>Xếp loại vượt trội xem theo từng tháng. ${esc(perLbl(m))} chưa có kết quả; hãy chọn một tháng có số: ${MS.map(i=>`<a href="#" onclick="ST.month=${i};render();return false">T${i}</a>`).join(", ")}/2026.</p></div>`;
+  const us=scopeUnits().map(x=>x.code),inS=o=>us.includes(o.u);
+  const ql=V.ql.filter(inS).sort((a,b)=>b.reg.localeCompare(a.reg)||a.m[m][1]-b.m[m][1]||b.m[m][7]-a.m[m][7]),nv=V.nv.filter(inS);
   const VT='<span class="pill ok">VƯỢT TRỘI</span>',fR=v=>v==null?"–":fD(v*100,1)+"%";
-  const thM=MS.map(m=>`<th${m===sel?' style="background:var(--brand-soft)"':""}>T${m}</th>`).join("");
-  const td=(m,vt,h,t="")=>`<td${t?` title="${esc(t)}"`:""} style="${vt?"background:var(--ok-bg);":""}${m===sel?"outline:2px solid var(--brand-soft);":""}">${h}</td>`;
-  const xl=x=>x==="VƯỢT TRỘI"?VT:x==="KHÔNG XÉT"?'<span class="pill na">KHÔNG XÉT</span>':x?`<span class="pill warn">${esc(x)}</span>`:"";
-  const ck=(v,n)=>`<span style="color:${v?"var(--ok)":"var(--bad)"}">${v?"✓":"✗"}${n}</span>`;
+  const ck=v=>v?'<span class="pill ok">ĐẠT</span>':'<span class="pill bad">CHƯA ĐẠT</span>';
+  const bg=v=>v?' style="background:var(--ok-bg)"':"";
   const nm=(o,sub)=>`<td class="l"><b>${esc(o.ten)}</b> <span class="code">${esc(o.id)}</span><div class="code">${sub}</div></td>`;
-  /* QLDV/TC */
   let qr="",lr="";
-  for(const o of ql){if(o.reg!==lr){qr+=`<tr class="reg"><td class="l" colspan="${MS.length+3}">${esc(REGIONS[o.reg])} <span class="code">top 30% = ${Math.max(1,Math.round(.3*V.ql.filter(z=>z.reg===o.reg).length))}/${V.ql.filter(z=>z.reg===o.reg).length} người</span></td></tr>`;lr=o.reg}
-    const n=MS.filter(m=>o.m[m][2]).length;
-    qr+=`<tr>${nm(o,`${esc(o.cv)} · Kho ${esc(BK_MAIN[o.u]||"")} · ${esc(unitBy(o.u).name)}`)}${MS.map(m=>{const x=o.m[m];return td(m,x[2],`<b>${x[0]}đ</b> <span class="code">#${x[1]}</span> ${x[2]?VT:""}<div style="font-size:11px">${ck(x[3]," TN")} ${ck(x[4]," SPV")} ${ck(x[5]," ĐH")} ${ck(x[6]," DT "+fP(x[7]))}</div>`)}).join("")}
-      <td><b>${n}</b>/${MS.length}</td><td><b>${o.lk[0]}đ</b> <span class="code">#${o.lk[1]}</span> ${xl(o.lk[2])}</td></tr>`}
-  /* Nhân viên theo tỉnh */
+  for(const o of ql){const x=o.m[m];if(o.reg!==lr){const n=V.ql.filter(z=>z.reg===o.reg).length;qr+=`<tr class="reg"><td class="l" colspan="9">${esc(REGIONS[o.reg])} <span class="code">vượt trội = top 30% = ${Math.max(1,Math.round(.3*n))}/${n} người</span></td></tr>`;lr=o.reg}
+    qr+=`<tr${bg(x[2])}><td><b>${x[1]}</b></td>${nm(o,`${esc(o.cv)} · Kho ${esc(BK_MAIN[o.u]||"")} · ${esc(unitBy(o.u).name)}`)}<td><b>${x[0]}đ</b> <span class="code">/ 10</span></td><td>${ck(x[3])}</td><td>${ck(x[4])}</td><td>${ck(x[5])}</td><td>${ck(x[6])} <span class="code">${fP(x[7])}</span></td><td>${x[2]?VT:""}</td></tr>`}
   let nr="";
   for(const u of us){const g=nv.filter(o=>o.u===u);if(!g.length)continue;const k=Math.round(.3*g.length);
-    g.sort((a,b)=>(a.lk[1]??999)-(b.lk[1]??999)||(b.lk[0]??-1)-(a.lk[0]??-1));
-    nr+=`<tr class="reg"><td class="l" colspan="${MS.length+3}">${esc(unitBy(u).name)} · Kho ${esc(BK_MAIN[u]||"")} <span class="code">top 30% = ${k}/${g.length} người · ${MS.map(m=>`T${m}: ${g.filter(o=>o.m[m][2]).length} VT`).join(" · ")}</span></td></tr>`;
-    for(const o of g){const n=MS.filter(m=>o.m[m][2]).length;
-      nr+=`<tr>${nm(o,`hết thử việc ${esc(o.htv||"–")}`)}${MS.map(m=>{const x=o.m[m];return x[5]?td(m,0,`<span class="code">${x[0]!=null?fR(x[0])+" · ":""}không xét</span><div style="font-size:11px;color:var(--bad)">${esc(x[5])}</div>`):td(m,x[2],`<b>${fR(x[0])}</b> <span class="code">#${x[1]}</span> ${x[2]?VT:""}`)}).join("")}
-        <td><b>${n}</b>/${MS.length}</td><td>${o.lk[0]!=null?fR(o.lk[0])+" ":""}${o.lk[1]?`<span class="code">#${o.lk[1]}</span> `:""}${xl(o.lk[2])}${o.lk[3]?`<div class="code">${esc(o.lk[3])}</div>`:""}</td></tr>`}}
-  const cnt=(a,m)=>a.filter(o=>o.m[m][2]).length;
+    g.sort((a,b)=>(a.m[m][1]??999)-(b.m[m][1]??999)||(b.m[m][0]??-1)-(a.m[m][0]??-1));
+    nr+=`<tr class="reg"><td class="l" colspan="7">${esc(unitBy(u).name)} · Kho ${esc(BK_MAIN[u]||"")} <span class="code">${g.length} nhân viên · vượt trội = top 30% = ${k} · ${g.filter(o=>!o.m[m][5]).length} người đủ điều kiện</span></td></tr>`;
+    for(const o of g){const x=o.m[m];
+      nr+=`<tr${bg(x[2])}><td>${x[1]?`<b>${x[1]}</b>`:"–"}</td>${nm(o,`hết thử việc ${esc(o.htv||"–")}`)}<td>${x[0]!=null?`<b>${fR(x[0])}</b>`:"–"}</td><td>${x[3]==null?"–":x[3]>0?`<span style="color:var(--bad);font-weight:700">${x[3]}</span>`:0}</td><td>${x[4]?`<span style="color:var(--bad);font-weight:700">${x[4]}</span>`:0}</td>
+        <td>${x[5]?'<span class="pill na">KHÔNG XÉT</span>':x[2]?VT:'<span class="pill warn">ĐẠT ĐK</span>'}</td><td class="l">${x[5]?`<span class="code" style="color:var(--bad)">${esc(x[5])}</span>`:""}</td></tr>`}}
+  const c=(a,f)=>a.filter(f).length;
   const card=(lab,val,sub,cls="")=>`<div class="card kpi ${cls}"><div class="lab">${lab}</div><div class="val">${val}</div><div class="tg">${sub}</div></div>`;
-  const fill=Object.keys(V.fill||{}).map(m=>"T"+m).join(", ");
+  const fill=(V.fill||{})[m];
   return `<div class="grid kpis">
-    ${card(`QLDV/TC vượt trội T${last}`,`${cnt(ql,last)} <small>/ ${ql.length}</small>`,`top 30% theo vùng${sel?"":" · tháng gần nhất"}`,"s-ok")}
-    ${card(`Nhân viên vượt trội T${last}`,`${cnt(nv,last)} <small>/ ${nv.length}</small>`,`${nv.filter(o=>!o.m[last][5]).length} người đủ điều kiện tháng này`,"s-ok")}
-    ${card("Vượt trội lũy kế T7–T11",`${ql.filter(o=>o.lk[2]==="VƯỢT TRỘI").length+nv.filter(o=>o.lk[2]==="VƯỢT TRỘI").length}`,`${ql.filter(o=>o.lk[2]==="VƯỢT TRỘI").length} QLDV/TC · ${nv.filter(o=>o.lk[2]==="VƯỢT TRỘI").length} nhân viên`)}
-    ${card("Nhân viên không xét lũy kế",fN(nv.filter(o=>o.lk[2]==="KHÔNG XÉT").length),"có 1–3 sao, GYKN hoặc chưa hết thử việc","s-bad")}
+    ${card(`QLDV/TC vượt trội T${m}`,`${c(ql,o=>o.m[m][2])} <small>/ ${ql.length}</small>`,"top 30% theo vùng","s-ok")}
+    ${card(`Nhân viên vượt trội T${m}`,`${c(nv,o=>o.m[m][2])} <small>/ ${nv.length}</small>`,"top 30% theo tỉnh","s-ok")}
+    ${card("Nhân viên đủ điều kiện",fN(c(nv,o=>!o.m[m][5])),"hết thử việc, không 1–3 sao, không GYKN, có TLTC")}
+    ${card("Nhân viên không xét",fN(c(nv,o=>o.m[m][5])),`có 1–3 sao: ${c(nv,o=>o.m[m][3]>0)} · có GYKN: ${c(nv,o=>o.m[m][4]>0)}`,"s-bad")}
   </div>
-  <div class="sec">QLDV / TRƯỞNG CA <small>điểm tháng (tối đa 10đ) · #hạng trong vùng · ✓/✗ Tay nghề, SPV, Đúng hẹn, DT kho (%HT target) · cột cuối: lũy kế T7–T11 (tối đa 50đ)</small></div>
-  <div class="tw"><table><thead><tr><th class="l">QLDV / TC</th>${thM}<th>Số tháng VT</th><th>Lũy kế T7–T11</th></tr></thead><tbody>${qr||`<tr><td class="l" colspan="${MS.length+3}">Phạm vi này không có QLDV/TC được xét.</td></tr>`}</tbody></table></div>
-  <div class="sec">NHÂN VIÊN THEO TỈNH <small>tỷ lệ tiếp cận thành công (TLTC) tháng · #hạng trong tỉnh trong số người đủ điều kiện · cột cuối: lũy kế (TB TLTC T7–T10)</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Nhân viên</th>${thM}<th>Số tháng VT</th><th>Lũy kế T7–T11</th></tr></thead><tbody>${nr||`<tr><td class="l" colspan="${MS.length+3}">Phạm vi này chưa có danh sách xét vượt trội (Đông Nam Bộ chưa xét).</td></tr>`}</tbody></table></div>
-  <p style="color:var(--muted);font-size:12px">Nguồn: ${esc(V.src)}. <b>QLDV/TC</b>: mỗi tháng 2đ Tay nghề + 2đ Sao phục vụ + 2đ Đúng hẹn (ĐẠT/CHƯA ĐẠT theo sheet QLDVTC) + 4đ Doanh thu (kho đạt ≥100% target DT tháng); xếp hạng trong vùng, đồng điểm xếp theo %HT DT; vượt trội = top 30% số QLDV/TC của vùng (tối thiểu 1). QLDV/TC cùng kho dùng chung chỉ tiêu kho nên đồng hạng. <b>Nhân viên</b>: tháng được xét khi đã hết thử việc trước 01/07/2026, tháng đó không có đánh giá 1–3 sao, không có góp ý khiếu nại (GYKN) và có TLTC; xếp theo TLTC tháng trong tỉnh, vượt trội = top 30% tổng số nhân viên của tỉnh (làm tròn). ${fill?`1–3 sao và TLTC ${fill} file nguồn chưa có, lấy từ file SPV của tab Nhân viên. `:""}Cột lũy kế lấy nguyên từ file Xếp loại (nhân viên: TB TLTC T7–T10, 1–3 sao và GYKN cả kỳ). Ô xanh = vượt trội tháng đó; rê chuột vào ô để xem chi tiết.</p>`;
+  <div class="sec">QLDV / TRƯỞNG CA · THÁNG ${m}/2026 <small>xếp hạng trong vùng · đồng điểm xếp theo % hoàn thành DT</small></div>
+  <div class="tw"><table><thead><tr><th>Hạng</th><th class="l">QLDV / TC</th><th>Điểm</th><th>Tay nghề <span class="code">2đ</span></th><th>Sao phục vụ <span class="code">2đ</span></th><th>Đúng hẹn <span class="code">2đ</span></th><th>Doanh thu kho <span class="code">4đ · %HT</span></th><th>Xếp loại</th></tr></thead><tbody>${qr||`<tr><td class="l" colspan="8">Phạm vi này không có QLDV/TC được xét.</td></tr>`}</tbody></table></div>
+  <div class="sec">NHÂN VIÊN · THÁNG ${m}/2026 <small>xếp hạng theo tỷ lệ tiếp cận thành công (TLTC) trong tỉnh, chỉ người đủ điều kiện</small></div>
+  <div class="tw"><table><thead><tr><th>Hạng</th><th class="l">Nhân viên</th><th>TLTC</th><th>Đánh giá 1–3 sao</th><th>GYKN</th><th>Xếp loại</th><th class="l">Lý do không xét</th></tr></thead><tbody>${nr||`<tr><td class="l" colspan="7">Phạm vi này chưa có danh sách xét vượt trội (Đông Nam Bộ chưa xét).</td></tr>`}</tbody></table></div>
+  <p style="color:var(--muted);font-size:12px">Nguồn: ${esc(V.src)}. Kết quả riêng tháng ${m}, không cộng dồn. <b>QLDV/TC</b>: 2đ Tay nghề + 2đ Sao phục vụ + 2đ Đúng hẹn (ĐẠT/CHƯA ĐẠT tháng theo sheet QLDVTC) + 4đ Doanh thu (kho đạt ≥100% target DT tháng); vượt trội = top 30% số QLDV/TC của vùng (tối thiểu 1); QLDV/TC cùng kho dùng chung chỉ tiêu kho nên đồng hạng. <b>Nhân viên</b>: xét khi đã hết thử việc trước 01/07/2026, trong tháng không có đánh giá 1–3 sao, không có góp ý khiếu nại (GYKN) và có TLTC; vượt trội = top 30% tổng số nhân viên của tỉnh (làm tròn).${fill?` 1–3 sao và TLTC T${m} file nguồn chưa có, lấy từ file SPV T${m} của tab Nhân viên.`:""} Dòng nền xanh = vượt trội.</p>`;
 }
 const VIEWS={tong:vTong,cl:vCL,sl:vSL,dv:vDV,cp:vCP,dt:vDT,bk:vBK,nv:vNV,vt:vVT,tinh:vTinh,hd:vHD,ppt:vPPT,data:vData};
 
