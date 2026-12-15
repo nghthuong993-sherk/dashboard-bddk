@@ -1087,26 +1087,26 @@ function vCL(){
   const qd=(o,i)=>chgLine(o.a,P?P.qs[i].a:null,m,{abs:d=>fD(d,o.q.dec||1)+(o.q.unit==="%"?" điểm %":" điểm"),rev:!!o.q.rev});
   const trend=M12(i=>{const s=summary(u,i);return s.qN?s.rQ*100:null});
   let rows="";let lastReg="";
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"){const R=UNITS.filter(z=>z.region===x.region&&u.includes(z));rows+=qRow(REGIONS[x.region],"",R,m,"reg");lastReg=x.region}rows+=qRow(x.name,x.code,[x],m,"")}
+  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"){const R=UNITS.filter(z=>z.region===x.region&&u.includes(z));rows+=qRow(REGIONS[x.region],"",R,m,"reg");lastReg=x.region}rows+=qRow(x.name,x.code,[x],m,"",`data-tg="clk${x.code}"`)+nvKhoDet(x.code,"clk"+x.code,"cl",2+QC.length)}
   return `<div class="grid kpis">${S.qs.map((o,i)=>`<div class="card kpi ${o.ok===false?"s-bad":o.ok?"s-ok":""}"><div class="lab">${o.q.name}</div><div class="val">${fQ(o.q,o.a)}</div><div class="tg">KPI ${o.q.rev?"≤":"≥"} ${fQ(o.q,o.t)}</div>${qd(o,i)}<div class="foot">${pill(o.ok)}</div></div>`).join("")}</div>
   <div class="grid two" style="margin-top:12px"><div class="card"><h3>Tỷ lệ tiêu chí đạt theo tháng</h3><div class="sub">${scopeName()} · mục tiêu 100%</div>${lineChart([{name:"% tiêu chí đạt",color:"var(--c1)",area:1,data:trend},{name:"Mục tiêu",color:"var(--c2)",dash:1,data:M12(()=>100)}],{fmt:v=>fN(v)+"%"})}</div>
   <div class="card"><h3>Đánh giá nhanh</h3><div class="sub">${perLbl(m)}</div>
    <p style="font-size:28px;font-weight:800;margin:6px 0">${S.qOkN}/${S.qN} <small style="font-size:14px;color:var(--muted)">tiêu chí đạt</small></p>
    <p style="margin:0;color:var(--muted)">Tiêu chí chưa đạt: ${S.qs.filter(o=>o.ok===false).map(o=>"<b>"+o.q.name+"</b>").join(", ")||"không có"}.</p>
    <p style="margin:8px 0 0;color:var(--muted);font-size:12px">Nguồn: ${Q_SOURCE}. T1–T6 chỉ đo Sao phục vụ và Tay nghề. Chăm sóc trước định kỳ chỉ có số theo vùng (riêng T8 có theo tỉnh; T12 báo cáo tính theo tỉnh mới sau sáp nhập nên chỉ có Vùng Trung Bộ và Đông Nam Bộ, Vùng Duyên Hải chưa tách được vì các kho nằm chung tỉnh với kho vùng khác). Khi xem trọn vùng, số lấy đúng dòng tổng vùng của báo cáo.</p></div></div>
-  <div class="sec">CHẤT LƯỢNG THEO TỈNH <small>${QC.length} tiêu chí · KPI / thực đạt</small></div>
+  <div class="sec">CHẤT LƯỢNG THEO TỈNH <small>${QC.length} tiêu chí · KPI / thực đạt · bấm vào tỉnh để xem từng nhân viên của kho</small></div>
   <div class="tw"><table><thead><tr><th class="l">Tỉnh</th><th>Đánh giá chung</th>${QC.map(q=>`<th>${q.name}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
-function qRow(name,code,units,m,cls){
+function qRow(name,code,units,m,cls,at=""){
   let n=0,ok=0;const cells=QC.map(q=>{const[t,a]=qAgg(units,m,q);const o=qOk(q,t,a);if(o!=null){n++;if(o)ok++}
     return `<td><span style="color:${o===false?"var(--bad)":"inherit"};font-weight:${o===false?700:400}">${fQ(q,a)}</span> <span class="code">/ ${fQ(q,t)}</span></td>`}).join("");
-  return `<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${pill(n?ok===n:null,`${ok}/${n} ĐẠT`,`${ok}/${n} ĐẠT`)}</td>${cells}</tr>`;
+  return `<tr class="${cls}" ${at}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${pill(n?ok===n:null,`${ok}/${n} ĐẠT`,`${ok}/${n} ĐẠT`)}</td>${cells}</tr>`;
 }
-function unitTable(cols,m){
+function unitTable(cols,m,det=null){
   const u=scopeUnits();let rows="";let lastReg="";
-  const line=(name,code,us,cls)=>`<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${cols.map(c=>c.f(us,m)).join("")}</tr>`;
+  const line=(name,code,us,cls,at="")=>`<tr class="${cls}" ${at}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${cols.map(c=>c.f(us,m)).join("")}</tr>`;
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}rows+=line(x.name,x.code,[x],"")}
+  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}rows+=det?line(x.name,x.code,[x],"",`data-tg="${det}k${x.code}"`)+nvKhoDet(x.code,det+"k"+x.code,det,1+cols.length):line(x.name,x.code,[x],"")}
   return `<div class="tw"><table><thead><tr><th class="l">Đơn vị</th>${cols.map(c=>`<th>${c.h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -1317,11 +1317,11 @@ function vDT(){
    <div class="card"><h3>Doanh thu theo nhóm, 12 tháng</h3><div class="sub">${scopeName()}</div>${stackBar(M12(i=>"T"+i),DTG.map((g,i)=>({name:g.name,color:cols[i],data:M12(k=>sum(u,k,g.key)[1])})))}</div>
    <div class="card"><h3>Doanh thu theo tỉnh</h3><div class="sub">${perLbl(m)} · dự kiến cuối tháng</div>${barH(u.map(x=>{const r=dtSum([x],m);const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}}),{fmt:fM})}</div>
   </div>
-  <div class="sec">DOANH THU THEO TỈNH</div>
+  <div class="sec">DOANH THU THEO TỈNH <small>bấm vào tỉnh để xem từng nhân viên của kho</small></div>
   ${unitTable(DTG.map(g=>({h:g.name,f:(us,m)=>{const r=sum(us,m,g.key);return `<td>${fM(r[1])} <span class="code">/ ${fM(r[0])}</span></td>`}})).concat([
    {h:"Tổng dự kiến",f:(us,m)=>`<td><b>${fM(proj(m,dtSum(us,m)[1]))}</b></td>`},
    {h:`Kỳ trước <div class="code">${prevLbl(prevPer(m))}</div>`,f:(us,m)=>{const p=prevPer(m);const v=p?dtSum(us,p)[1]:null;return `<td>${fM(v)} ${chg(proj(m,dtSum(us,m)[1]),v)}</td>`}},
-   {h:"Tỷ lệ",f:(us,m)=>{const r=dtSum(us,m);const x=rate(r[0],pa(m,r));return `<td><b>${fP(x)}</b> ${pill(okNorm(x))}</td>`}}]),m)}
+   {h:"Tỷ lệ",f:(us,m)=>{const r=dtSum(us,m);const x=rate(r[0],pa(m,r));return `<td><b>${fP(x)}</b> ${pill(okNorm(x))}</td>`}}]),m,"dt")}
   ${dtDaySec(u,m)}`;
 }
 /* ===================== BÁN KÈM =====================
@@ -1413,6 +1413,30 @@ function nvAgg(rs,ms){const o={n:rs.length,act:rs.filter(r=>r.tt==="Hoạt độ
   o.rBK=o.don?o.bk/o.don:null;o.rTC=o.notif?o.dg/o.notif:null;o.nsTho=o.thoNs?o.ns/o.thoNs:null;return o}
 /* định mức NS của kỳ = Σ định mức tháng × số ngày có số / 31 */
 function nvNsT(ms){const t=NV.nsTarget||230;return ms.filter(m=>(NVM.has[m]||[]).includes("ns")).reduce((a,m)=>a+(REAL_NS&&REAL_NS.den[m]?(REAL_NS.target[m]||t)*REAL_NS.den[m]/REAL_NS.so_ngay[m]:t*(m===NVM.cur?(NV.days||31):(NVM.days[m]||31))/31),0)||null}
+/* Chi tiết nhân viên khi bấm vào kho ở tab Doanh thu / Chất lượng (người dùng yêu cầu 15/12/2026): 1 dòng ẩn chứa bảng nhân viên của kho */
+function nvKhoDet(code,id,kind,span){const m=ST.month,ms=nvMonths(m),pp=prevPer(m),pms=pp?nvMonths(pp):[];const rs=NV.rows.filter(r=>r.kho===code);
+  const wrap=h=>`<tr class="tgd" data-tp="${id}" hidden><td colspan="${span}" style="padding:6px 6px 10px 30px;background:var(--bg);text-align:left">${h}</td></tr>`;
+  if(!rs.length)return wrap(`<span class="code">Chưa có danh sách nhân viên cho kho này (hiện có nhân viên 12 kho chính Trung Bộ, Duyên Hải).</span>`);
+  if(!ms.length)return wrap(`<span class="code">Chưa có số nhân viên cho ${esc(perLbl(m))}. Có số các tháng: ${(NVM?NVM.months:[]).map(i=>"T"+i).join(", ")}.</span>`);
+  const fR=v=>v==null?"–":fD(v*100,1)+"%",red=(c,t)=>c?`<span style="color:var(--bad);font-weight:700">${t}</span>`:t,S={};
+  for(const r of rs){S[r.id]=nvStat(r,ms);S[r.id].P=pms.length?nvStat(r,pms):null}
+  const nm=r=>`<td class="l"><b>${esc(r.ten)}</b> <span class="code">${esc(r.id)} · ${esc(r.cv)}${r.tt!=="Hoạt động"?" · "+esc(r.tt):""}</span></td>`,op=r=>r.tt!=="Hoạt động"?' style="opacity:.6"':"";
+  const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||unitBy(code).name)}</b> <span class="code">${esc(perLbl(m))}</span>`;
+  if(kind==="dt"){const T=rs.reduce((a,r)=>a+S[r.id].dt,0),BKT=bkT(m);rs.sort((a,b)=>S[b.id].dt-S[a.id].dt||S[b.id].don-S[a.id].don);
+    const tr=r=>{const s=S[r.id],P=s.P;return `<tr${op(r)}>${nm(r)}<td>${s.don?fN(s.don):"–"}</td><td>${s.sl?fN(s.sl):"–"}</td><td><b>${s.dt?fM(s.dt):"–"}</b></td><td>${T&&s.dt?fP(s.dt/T):"–"}</td><td>${P&&(P.dt||s.dt)?fM(P.dt)+" "+chg(s.dt,P.dt):"–"}</td><td>${s.don?fN(s.bk):"–"}</td><td>${s.rBK!=null?red(s.rBK<BKT,fR(s.rBK)):"–"}</td><td>${s.bkdt?fM(s.bkdt):"–"}</td></tr>`};
+    return wrap(`${head}<table style="width:auto;min-width:760px;font-size:12px;margin-top:4px"><thead><tr><th class="l">Nhân viên</th><th>Đơn</th><th>SL</th><th>Doanh thu</th><th>% DT nhân viên kho</th><th>Kỳ trước${pp?" <span class=code>"+prevLbl(pp)+"</span>":""}</th><th>Đơn bán kèm</th><th>Tỷ lệ BK</th><th>DT bán kèm</th></tr></thead><tbody>${rs.map(tr).join("")}<tr class="tot"><td class="l">Cộng ${rs.length} nhân viên</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].don,0))}</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].sl,0))}</td><td>${fM(T)}</td><td>${T?"100%":"–"}</td><td>${pms.length?fM(rs.reduce((a,r)=>a+(S[r.id].P?S[r.id].P.dt:0),0)):"–"}</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].bk,0))}</td><td></td><td>${fM(rs.reduce((a,r)=>a+S[r.id].bkdt,0))}</td></tr></tbody></table>
+    <div class="code" style="margin-top:4px">Doanh thu nhân viên = đơn có nhân viên đứng đầu “Danh sách giao hàng” (cùng quy tắc tab Nhân viên), nên tổng có thể khác doanh thu tỉnh ở bảng trên (tỉnh gồm cả kho phụ, thợ ngoài danh sách). Xếp theo doanh thu giảm dần.</div>`)}
+  const bad=s=>(s.kn||0)*100+(s.tn||0)*100+(s.s13||0);rs.sort((a,b)=>bad(S[b.id])-bad(S[a.id])||S[b.id].don-S[a.id].don);
+  const knOf=r=>[...(ms.includes(NVM.cur)?r.kn.map(k=>({...k,m:NVM.cur})):[]),...((NVM.kn||{})[r.id]||[]).filter(k=>ms.includes(k.m)&&k.m!==NVM.cur)];
+  const tnOf=r=>[...(ms.includes(NVM.cur)?r.tn.map(k=>({...k,m:NVM.cur})):[]),...((NVM.tn||{})[r.id]||[]).filter(k=>ms.includes(k.m)&&k.m!==NVM.cur)];
+  const tip=a=>a.length?` title="${esc(a.map(k=>`T${k.m} ${k.ngay||""} ${k.loai||k.nguon||""} ${k.chude||k.sp||""}${k.nd?" – "+k.nd:""}`).join("\n"))}" style="cursor:help"`:"";
+  const tr=r=>{const s=S[r.id],P=s.P,hs=s.sao&&(s.dg||s.notif),kn=knOf(r),tn=tnOf(r);return `<tr${op(r)}>${nm(r)}<td>${s.don?fN(s.don):"–"}</td>
+    <td>${hs?s.sao.map((v,i)=>i>=2&&v?red(1,v):v).join(" / "):"–"}</td><td>${hs?red(s.s13>0,fN(s.s13)):"–"}</td>
+    <td>${s.rTC!=null?red(s.rTC<NV_TLTC,fR(s.rTC))+` <span class="code">${fN(s.dg)}/${fN(s.notif)}</span>`:"–"}</td><td>${s.diem!=null?fD(s.diem,1):"–"}</td>
+    <td${tip(kn)}>${s.kn==null?"–":red(s.kn>0,s.kn||"–")}${s.kn!=null&&P&&P.kn!=null&&(s.kn||P.kn)?" "+chg(s.kn,P.kn,{abs:x=>fN(x),rev:true}):""}</td>
+    <td${tip(tn)}>${s.tn==null?"–":red(s.tn>0,s.tn||"–")}${s.tn!=null&&P&&P.tn!=null&&(s.tn||P.tn)?" "+chg(s.tn,P.tn,{abs:x=>fN(x),rev:true}):""}</td></tr>`};
+  return wrap(`${head}<table style="width:auto;min-width:760px;font-size:12px;margin-top:4px"><thead><tr><th class="l">Nhân viên</th><th>Đơn</th><th>Sao 5/4/3/2/1</th><th>Đánh giá 1–3 sao</th><th>Tỷ lệ tiếp cận <span class="code">chuẩn ${fR(NV_TLTC)}</span></th><th>Điểm HL</th><th>Góp ý KN</th><th>Lỗi tay nghề</th></tr></thead><tbody>${rs.map(tr).join("")}</tbody></table>
+  <div class="code" style="margin-top:4px">Người có góp ý khiếu nại, lỗi tay nghề, đánh giá 1–3 sao xếp trên. Rê chuột vào số phiếu để xem nội dung; chi tiết đầy đủ ở tab Nhân viên. Sao, tiếp cận theo file SPV; khiếu nại, tay nghề theo báo cáo chất lượng. “–” = kỳ đó chưa có số.</div>`)}
 function vNV(){
   const BKT=bkT(ST.month);
   const u=scopeUnits(),m=ST.month,ms=nvMonths(m),pp=prevPer(m),pms=pp?nvMonths(pp):[],nsT=nvNsT(ms),nsTP=pms.length?nvNsT(pms):null;
