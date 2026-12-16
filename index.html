@@ -1117,6 +1117,11 @@ function unitTable(cols,m,det=null){
 const REAL_TG=(()=>{try{const o=JSON.parse(document.getElementById("realTG").textContent);return o&&o.s?o:null}catch(e){return null}})();
 const TG_G=[["*","Tất cả dịch vụ"],["BDVS","Gói BDĐK · VS máy lạnh"],["BDTL","Gói BDĐK · Thay lõi lọc"],["VSML","Lẻ · VS máy lạnh"],["TLLN","Lẻ · Thay lõi lọc nước"],["VSMG","Lẻ · VS máy giặt"],["VSK","Lẻ · VS khác"]];
 /* gộp nhiều tháng (quý/năm, người dùng yêu cầu 15/12/2026): cộng SP, đơn, Σ phút; TB = Σ phút ÷ Σ SP hợp lệ; KPI bình quân theo SP hợp lệ có KPI ([9]) */
+const tgRk=v=>v&&v[1]!=null&&v[2]&&v[0]>=10?v[1]/v[2]:null; /* dưới 10 SP hợp lệ hoặc chưa có KPI: không xếp hạng */
+function tgCmp(va,vb,tol){const ra=tgRk(va),rb=tgRk(vb);
+  /* nhóm 0: trong ±20% (TB/KPI tăng dần) · nhóm 1: nhanh hơn KPI >20% (gần KPI trước) · nhóm 2: chậm hơn KPI >20% (TB/KPI tăng dần) · cuối: ít dữ liệu */
+  const tier=r=>r==null?3:r<1-tol?1:r>1+tol?2:0,ta=tier(ra),tb=tier(rb);
+  return ta!==tb?ta-tb:ta===3?vb[3]-va[3]:ta===1?rb-ra:ra-rb}
 const TG_AGG={};
 function tgAgg(ms){const key=ms.join(",");if(TG_AGG[key])return TG_AGG[key];const A={},K={};
   for(const i of ms){const M=REAL_TG.s[i];if(!M)continue;for(const k in M){const v=M[k];if(!v)continue;const a=A[k]||(A[k]=[0,null,null,0,0,0,0,0,0,0,0]);
@@ -1138,11 +1143,8 @@ function tgSec(m){
   const inU=new Set(scopeUnits().map(u=>u.code));
   const khos=UNITS.map(u=>u.code).filter(u=>inU.has(u)&&S["U|"+u+"|"+g]);
   /* xếp nhân viên theo đáp ứng KPI (người dùng yêu cầu 15/12/2026, nhóm nhanh >20% xếp sau nhóm ±20%); người < MINSP SP hợp lệ hoặc chưa có KPI xếp cuối */
-  const MINSP=10,rk=v=>v&&v[1]!=null&&v[2]&&v[0]>=MINSP?v[1]/v[2]:null;
-  const nvOf=u=>Object.keys(S).filter(x=>x.startsWith("N|"+u+"/")&&x.endsWith("|"+g)).map(x=>x.split("|")[1]).sort((a,b)=>{const va=S["N|"+a+"|"+g],vb=S["N|"+b+"|"+g],ra=rk(va),rb=rk(vb);
-    /* nhóm 0: trong ±20% (TB/KPI tăng dần) · nhóm 1: nhanh hơn KPI >20% (gần KPI trước) · nhóm 2: chậm hơn KPI >20% (TB/KPI tăng dần) · cuối: ít dữ liệu */
-    const tier=r=>r==null?3:r<1-tol?1:r>1+tol?2:0,ta=tier(ra),tb=tier(rb);
-    return ta!==tb?ta-tb:ta===3?vb[3]-va[3]:ta===1?rb-ra:ra-rb});
+  const rk=tgRk;
+  const nvOf=u=>Object.keys(S).filter(x=>x.startsWith("N|"+u+"/")&&x.endsWith("|"+g)).map(x=>x.split("|")[1]).sort((a,b)=>tgCmp(S["N|"+a+"|"+g],S["N|"+b+"|"+g],tol));
   /* bấm nhân viên: số đơn, SP và TB phút theo nhóm hàng (người dùng yêu cầu 15/12/2026); v[7]=đơn tất cả, v[8]=đơn hợp lệ */
   const nvDet=(x,id)=>{const hs=(REAL_TG.nhom||[]).map(n=>[n,S["N|"+x+"|h:"+n]]).filter(z=>z[1]&&z[1][3]).sort((a,b)=>b[1][3]-a[1][3]);if(!hs.length)return"";
     const all=S["N|"+x+"|*"],row=(n,v,b)=>{const[c,tb,kpi,na,,,,dn,dok]=v,r=tb!=null&&kpi?tb/kpi:null,pd=tb!=null&&dok?tb*c/dok:null;
@@ -1861,6 +1863,55 @@ $("#bTemplate").onclick=()=>{if(!window.XLSX)return toast("Chưa tải được 
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...ALL_METRICS].map(k=>({ChiTieu:k,YNghia:METRIC_HELP[k]}))),"MaChiTieu");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(UNITS.map(u=>({MaDonVi:u.code,Tinh:u.name,Vung:REGIONS[u.region]}))),"DonVi");
   XLSX.writeFile(wb,`Mau nhap BDDK T${ST.month}-${ST.year}.xlsx`)};
+/* Các sheet chi tiết nhân viên trong file Xuất Excel (người dùng yêu cầu 16/12/2026): bảng phẳng 1 dòng = 1 nhân viên × 1 kỳ (tháng, quý, năm), lọc bằng cột Loại kỳ / Kỳ.
+   Phạm vi theo bộ lọc Vùng/Tỉnh, đủ mọi tháng có số, không phụ thuộc kỳ đang chọn. */
+function xlsStaff(wb){
+  const y=ST.year,U=scopeUnits(),add=(name,head,rows,z={},w={})=>{if(!rows.length)rows=[["Phạm vi đang chọn chưa có số"]];const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
+    const ci={};head.forEach((h,i)=>{if(z[h])ci[i]=z[h]});for(let R=1;R<=rows.length;R++)for(const C in ci){const c=ws[XLSX.utils.encode_cell({r:R,c:+C})];if(c&&c.t==="n")c.z=ci[C]}
+    ws["!cols"]=head.map(h=>({wch:w[h]||Math.min(16,Math.max(9,h.length+2))}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length,c:head.length-1}})};XLSX.utils.book_append_sheet(wb,ws,name)};
+  const pers=av=>{const o=av.map(i=>({l:"Tháng",k:"T"+i,ms:[i]})),sp=a=>a.length>1?`T${a[0]}–T${a[a.length-1]}`:"T"+a[0];
+    for(let q=1;q<=4;q++){const a=av.filter(i=>Math.ceil(i/3)===q);if(a.length)o.push({l:"Quý",k:`Quý ${q} (${sp(a)})`,ms:a})}
+    if(av.length)o.push({l:"Năm",k:`Năm ${y} (${sp(av)})`,ms:av});return o};
+  const W={"Loại kỳ":9,"Kỳ":17,"Vùng":18,"Tỉnh":18,"Kho":24,"Mã NV":10,"Nhân viên":26,"Chức vụ":17,"Trạng thái":12,"Nhóm hàng":24,"Đánh giá":22,"Xếp loại":14,"Lý do không xét":34,"Nội dung":70,"Chủ đề / sản phẩm":40,"Loại / nguồn":24};
+  const N0="#,##0",P1="0.0%",D1="0.0";
+  const kho=c=>BK_MAIN[c]||(REAL_TG&&REAL_TG.kho[c]?String(REAL_TG.kho[c][0]).replace("Kho CN BDĐK ",""):""),H0=["Loại kỳ","Kỳ","Vùng","Tỉnh","Kho","Mã NV","Nhân viên","Chức vụ","Trạng thái"];
+  const h0=(p,u,id,ten,cv,tt)=>[p.l,p.k,REGIONS[u.region],u.name,kho(u.code),id,ten,cv||"",tt||""];
+  const nvOk=NVM&&NVM.year===y,nvU=c=>NV.rows.filter(r=>r.kho===c);
+  /* 1) tổng hợp: đơn, SL, DT, NS, bán kèm, sao, tiếp cận, khiếu nại, tay nghề */
+  {const rows=[];if(nvOk)for(const p of pers(NVM.months)){const t=nvNsT(p.ms);for(const u of U)for(const[r,s]of nvU(u.code).map(r=>[r,nvStat(r,p.ms)]).sort((a,b)=>b[1].dt-a[1].dt||b[1].don-a[1].don)){const hs=s.sao&&(s.dg||s.notif);
+      rows.push([...h0(p,u,r.id,r.ten,r.cv,r.tt),s.don,s.sl,s.dt,s.ns,s.ns!=null&&t?s.ns/t:null,s.bk,s.rBK,s.bkdt,...(hs?[...s.sao,s.s13,s.notif,s.dg,s.rTC]:Array(9).fill(null)),p.ms.length===1?s.diem:null,s.kn,s.tn])}}
+   add("NV tong hop",[...H0,"Đơn","Sản lượng","Doanh thu (đ)","NS quy đổi","% định mức NS","Đơn bán kèm","Tỷ lệ bán kèm","DT bán kèm (đ)","5 sao","4 sao","3 sao","2 sao","1 sao","Đánh giá 1–3 sao","Thông báo đã gửi","ĐH đánh giá","Tỷ lệ tiếp cận","Điểm hài lòng","Góp ý khiếu nại","Lỗi tay nghề"],rows,
+    {"Đơn":N0,"Sản lượng":N0,"Doanh thu (đ)":N0,"NS quy đổi":"#,##0.0","% định mức NS":P1,"Tỷ lệ bán kèm":P1,"DT bán kèm (đ)":N0,"Thông báo đã gửi":N0,"ĐH đánh giá":N0,"Tỷ lệ tiếp cận":P1,"Điểm hài lòng":"0.00"},W)}
+  /* 2) thời gian thực hiện: tất cả dịch vụ và theo nhóm hàng */
+  if(REAL_TG){const T=REAL_TG,tol=T.tol,A=[],B=[],avM=T.year===y?T.months:[];
+    const cells=v=>{const[n,tb,kpi,na,nk,hi,lo,dn,dok]=v,r=tb!=null&&kpi?tb/kpi:null;return[dn,dok,na,n,tb,tb!=null&&dok?tb*n/dok:null,kpi,r,!n?"Không có đơn hợp lệ":r==null?"Chưa có KPI":r>1+tol?"Chậm hơn KPI >20%":r<1-tol?"Nhanh hơn KPI >20%":"Trong ±20%",nk?hi/nk:null,nk?lo/nk:null]};
+    for(const p of pers(avM)){const S=p.ms.length===1?T.s[p.ms[0]]:tgAgg(p.ms);for(const u of U){const pre="N|"+u.code+"/",ids=Object.keys(S).filter(k=>k.startsWith(pre)&&k.endsWith("|*")).map(k=>k.slice(pre.length,-2)).sort((a,b)=>tgCmp(S[pre+a+"|*"],S[pre+b+"|*"],tol));
+      ids.forEach((id,i)=>{const q=T.nv[id]||[id,"",""],v=S[pre+id+"|*"],h=h0(p,u,id,...q);A.push([...h,tgRk(v)!=null?i+1:null,...cells(v)]);
+        for(const[n,x]of(T.nhom||[]).map(n=>[n,S[pre+id+"|h:"+n]]).filter(z=>z[1]&&z[1][3]).sort((a,b)=>b[1][3]-a[1][3]))B.push([...h,n,...cells(x)])})}}
+    const C=["Số đơn","Đơn hợp lệ","SP tất cả","SP hợp lệ","TB phút/SP","TB phút/đơn","KPI phút/SP","TB / KPI","Đánh giá","% SP chậm hơn KPI >20%","% SP nhanh hơn KPI >20%"],Z={"Số đơn":N0,"Đơn hợp lệ":N0,"SP tất cả":N0,"SP hợp lệ":N0,"TB phút/SP":D1,"TB phút/đơn":D1,"KPI phút/SP":D1,"TB / KPI":P1,"% SP chậm hơn KPI >20%":P1,"% SP nhanh hơn KPI >20%":P1};
+    add("NV thoi gian",[...H0,"Hạng trong kho",...C],A,Z,W);add("NV TG theo nhom hang",[...H0,"Nhóm hàng",...C],B,Z,W)}
+  /* 3) vượt trội */
+  if(REAL_VT){const V=REAL_VT,av=y===2026?V.months:[],Q=[],M=[],inU=o=>U.find(u=>u.code===o.u),by=(a,b)=>U.findIndex(u=>u.code===a.u)-U.findIndex(u=>u.code===b.u);
+    for(const p of pers(av)){const one=p.ms.length===1,X=one?null:vtCalc(p.ms),q=o=>one?o.m[p.ms[0]]:X[o.id],n=o=>one?o.m[p.ms[0]]:X["n"+o.id];
+      for(const o of V.ql.filter(inU).sort((a,b)=>b.reg.localeCompare(a.reg)||q(a)[1]-q(b)[1])){const x=q(o),u=inU(o);Q.push([p.l,p.k,REGIONS[o.reg],u.name,kho(o.u),o.id,o.ten,o.cv,x[1],x[0],10*p.ms.length,p.ms.length,x[3],x[4],x[5],x[6],x[7],x[2]?"VƯỢT TRỘI":""])}
+      for(const o of V.nv.filter(inU).sort((a,b)=>by(a,b)||(n(a)[1]??999)-(n(b)[1]??999))){const x=n(o),u=inU(o);M.push([p.l,p.k,REGIONS[o.reg],u.name,kho(o.u),o.id,o.ten,o.htv,x[1],x[0],x[3],x[4],x[5]?"KHÔNG XÉT":x[2]?"VƯỢT TRỘI":"ĐẠT ĐK",x[5]||""])}}
+    add("Vuot troi QLDV-TC",["Loại kỳ","Kỳ","Vùng","Tỉnh","Kho","Mã NV","Nhân viên","Chức vụ","Hạng trong vùng","Điểm","Điểm tối đa","Số tháng xét","Tháng đạt Tay nghề","Tháng đạt Sao phục vụ","Tháng đạt Đúng hẹn","Tháng đạt Doanh thu","% HT doanh thu","Xếp loại"],Q,{"% HT doanh thu":P1},W);
+    add("Vuot troi NV",["Loại kỳ","Kỳ","Vùng","Tỉnh","Kho","Mã NV","Nhân viên","Hết thử việc","Hạng trong tỉnh","Tỷ lệ tiếp cận","Đánh giá 1–3 sao","Góp ý khiếu nại","Xếp loại","Lý do không xét"],M,{"Tỷ lệ tiếp cận":P1},W)}
+  /* 4) phiếu góp ý khiếu nại, lỗi tay nghề */
+  {const rows=[];if(nvOk)for(const u of U)for(const r of nvU(u.code)){const g=k=>[...(r[k]||[]).map(x=>({...x,m:NVM.cur})),...((NVM[k]||{})[r.id]||[]).filter(x=>x.m!==NVM.cur)];
+      for(const x of g("kn"))rows.push(["Góp ý khiếu nại",x.m,x.ngay||"",REGIONS[u.region],u.name,kho(u.code),r.id,r.ten,x.loai+(x.muc?` (${x.muc})`:""),x.chude||"",x.nd||"",String(x.ma||"")]);
+      for(const x of g("tn"))rows.push(["Lỗi tay nghề",x.m,x.ngay||"",REGIONS[u.region],u.name,kho(u.code),r.id,r.ten,x.nguon||"",x.sp||"",x.nd||"",""])}
+   rows.sort((a,b)=>a[1]-b[1]);const hd=["Loại phiếu","Tháng","Ngày","Vùng","Tỉnh","Kho","Mã NV","Nhân viên","Loại / nguồn","Chủ đề / sản phẩm","Nội dung","Mã phiếu"];if(!rows.some(r=>r[10])){hd.splice(10,1);rows.forEach(r=>r.splice(10,1))}
+   add("NV khieu nai - tay nghe",hd,rows,{},{...W,"Loại phiếu":17,"Tháng":7,"Ngày":12,"Mã phiếu":14})}
+  /* 5) tồn lõi lọc lũy kế */
+  if(TK&&TK.ngay){const rows=[];for(const u of U)for(const r of nvU(u.code)){const t=TK.rows[r.id];if(t)rows.push([REGIONS[u.region],u.name,kho(u.code),r.id,r.ten,r.cv,r.tt,t.sl,t.gt,t.ngay??null,t.tt||"",t.vuot??null])}
+    add("NV ton loi loc",["Vùng","Tỉnh","Kho","Mã NV","Nhân viên","Chức vụ","Trạng thái","SL tồn (cái)","Giá trị tồn (đ)","Ngày đủ dùng","Trạng thái tồn","Vượt ngưỡng (cái)"],rows,{"SL tồn (cái)":N0,"Giá trị tồn (đ)":N0,"Ngày đủ dùng":D1,"Vượt ngưỡng (cái)":N0},W)}
+  const g=[["Ghi chú các sheet chi tiết nhân viên"],["Phạm vi",scopeName()+" (theo bộ lọc Vùng/Tỉnh lúc xuất file)"],["Loại kỳ / Kỳ","Mỗi nhân viên có dòng riêng cho từng Tháng, Quý, Năm. Lọc cột Loại kỳ về MỘT loại trước khi cộng, nếu không số sẽ bị cộng trùng."],
+   ["NV tong hop","Đơn, sản lượng, doanh thu, năng suất quy đổi, bán kèm, sao, tiếp cận, khiếu nại, tay nghề của 12 kho chính Trung Bộ, Duyên Hải, từ T7. Đông Nam Bộ chưa có. Danh sách nhân viên là danh sách hiện tại. Ô trống = kỳ đó chưa có số. Điểm hài lòng chỉ có theo tháng."],
+   ["Chỉ số có từ tháng nào",[["ns","NS quy đổi"],["sao","Sao, tiếp cận"],["kn","Góp ý khiếu nại"],["tn","Lỗi tay nghề"]].map(([k,n])=>`${n}: ${(NVM?NVM.months:[]).filter(i=>(NVM.has[i]||[]).includes(k)).map(i=>"T"+i).join(", ")||"–"}`).join(" · ")+". Dòng quý, năm chỉ cộng các tháng này; đơn, doanh thu, bán kèm cộng đủ các tháng."],
+   ["NV thoi gian",`TB phút/SP = tổng phút ÷ tổng sản phẩm của đơn hợp lệ ${REAL_TG?REAL_TG.lo+"–"+REAL_TG.hi:"5–240"} phút. Hạng: trong ±20% KPI trước, rồi nhanh hơn KPI >20%, rồi chậm hơn KPI >20%; dưới 10 SP hợp lệ hoặc chưa có KPI thì không xếp hạng. Đông Nam Bộ thiếu T7–T11.`],
+   ["NV TG theo nhom hang","Như trên, mỗi dòng là 1 nhân viên × 1 kỳ × 1 nhóm hàng."],["Vuot troi QLDV-TC / NV","Xếp loại theo tiêu chí vượt trội, T7–T11, như tab Vượt trội."],["NV khieu nai - tay nghe","Từng phiếu gắn được cho nhân viên."],["NV ton loi loc",`Lũy kế đến ${TK&&TK.ngay||"–"}, không theo tháng.`]];
+  const wg=XLSX.utils.aoa_to_sheet(g);wg["!cols"]=[{wch:28},{wch:140}];XLSX.utils.book_append_sheet(wb,wg,"Ghi chu NV")}
 /* Xuất Excel theo tháng (người dùng chốt 06/12/2026): 1) có phí, 2) miễn phí (gói BDĐK): Vùng – Tỉnh – SL, DT từng tháng;
    3) chất lượng từng tháng; 4) bán kèm: SL đơn bán kèm, DT bán kèm. Phạm vi theo bộ lọc Vùng/Tỉnh; số thực đạt (tháng hiện hành chưa quy đổi). */
 function xlsMonthly(){
@@ -1921,11 +1972,12 @@ function xlsMonthly(){
     fmt(w2,{15:"0.00%"},1);XLSX.utils.book_append_sheet(wb,w2,"Luy ke theo ngay");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Ghi chú sheet theo ngày"],["Nguồn",SD_SOURCE],["Cách tính ngày",DAY_NOTE],["Theo ngay","1 dòng = 1 tỉnh × 1 ngày có đơn. LK tháng = cộng dồn từ ngày 1 của tháng đến ngày đó."],["Luy ke theo ngay","1 dòng = 1 phạm vi × 1 ngày: số cộng dồn từ ngày 1 của tháng. Ví dụ cùng kỳ 1–12/11: lọc Tháng = 11, Đến ngày = 12. Dòng tổng các vùng chỉ có ở tháng mà vùng nào cũng có số theo ngày (Đông Nam Bộ hiện chỉ có số theo ngày T1–T6 và T12)."],["Chất lượng","Báo cáo chất lượng chỉ có số theo tháng (lũy kế tới ngày chốt), không có chi tiết từng ngày."]]),"Ghi chu ngay");
   }
+  xlsStaff(wb);
   const rows=Object.entries(DATA.rows).map(([k,v])=>{const[yy,m,c,mt]=k.split("|");return{Nam:+yy,Thang:+m,MaDonVi:c,Tinh:unitBy(c)?.name,ChiTieu:mt,Target:v[0],ThucDat:v[1]}});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"DuLieu");
   return wb}
 $("#bExport").onclick=()=>{if(!window.XLSX)return toast("Chưa tải được thư viện Excel.");
-  XLSX.writeFile(xlsMonthly(),`BDDK ${ST.region==="ALL"?"3 vung":ST.region} ${ST.unit==="ALL"?"":ST.unit+" "}T${CFG.cur}-${ST.year} (den ${CFG.day}-${CFG.cur}).xlsx`)};
+  XLSX.writeFile(xlsMonthly(),`BDDK ${ST.region==="ALL"?"3 vung":ST.region} ${ST.unit==="ALL"?"":ST.unit+" "}T${CFG.cur}-${ST.year} (den ${CFG.day}-${CFG.cur}).xlsx`,{compression:true})};
 $("#bSaveJson").onclick=()=>{const b=new Blob([JSON.stringify({DATA,CFG,ACTIONS})],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="bddk-du-lieu.json";a.click()};
 $("#bLoadJson").onclick=()=>$("#fileJ").click();
 $("#fileJ").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";try{const o=JSON.parse(await f.text());if(!o.DATA?.rows)throw new Error("thiếu DATA.rows");DATA=withReal(o.DATA);CFG=Object.assign(CFG,o.CFG||{});ACTIONS=o.ACTIONS||{};IS_SAMPLE=false;LS.set("bddk.data3",DATA);LS.set("bddk.cfg3",CFG);LS.set("bddk.actions",ACTIONS);render();toast("Đã nạp file JSON")}catch(err){toast("File JSON không hợp lệ: "+err.message)}};
