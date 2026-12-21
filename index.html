@@ -1542,12 +1542,12 @@ function vBK(){
   const pl=pp?`<div class="tg">${isPer(m)?"Kỳ trước":"Tháng trước"} (${prevLbl(pp)}): `:"";
   const cur=isPer(m)?"":m===CFG.cur?` · đến ngày ${CFG.day}`:"";
   /* bảng: tổng phạm vi → vùng → tỉnh → chi nhánh */
-  const line=(name,code,us,cls,cn=null)=>{const g=i=>bkGet(us,i,cn);const s=bkGet(us,m,cn),p=pp?cmpP(s,bkGet(us,pp,cn),us):null,BKT=bkT(m,us);
-    return `<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BKT:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td><td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
+  const line=(name,code,us,cls,cn=null,attr="")=>{const s=bkGet(us,m,cn),p=pp?cmpP(s,bkGet(us,pp,cn),us):null,BKT=bkT(m,us);
+    return `<tr class="${cls}" ${attr}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BKT:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td><td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
   let rows="";let lastReg="";
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
   for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
-    rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"")}
+    rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"",null,`data-tg="bkk${x.code}"`)+nvKhoDet(x.code,"bkk"+x.code,"bk",8)}
   const brs=u.map(x=>({x,s:bkGet([x],m)})).filter(o=>o.s&&o.s.r!=null).sort((a,b)=>b.s.r-a.s.r);
   const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>ms.includes(i)?bkTi(i)*100:null)}];
   if(ST.unit==="ALL"&&multiReg())Object.keys(REGIONS).forEach((r,i)=>{if(!UNITS.some(z=>z.region===r&&inRegion(z)))return;series.push({name:REGIONS[r],color:["var(--c3)","var(--c4)","var(--c5)"][i],dash:1,data:M12(k=>{const s=bkGet(UNITS.filter(z=>z.region===r),k);return s&&s.r!=null?s.r*100:null})})});
@@ -1561,7 +1561,7 @@ function vBK(){
    <div class="card"><h3>Tỷ lệ bán kèm theo tháng</h3><div class="sub">Đơn bán kèm / đơn thợ BDĐK · ${scopeName()}</div>${lineChart(series,{fmt:v=>fD(v,1)+"%"})}</div>
    <div class="card"><h3>Tỷ lệ bán kèm theo kho chính</h3><div class="sub">${perLbl(m)} · ${u.length} kho chính, đã gộp kho phụ</div>${brs.length?barH(brs.map(o=>({name:`${BK_MAIN[o.x.code]||o.x.name}`,a:o.s.r*100,t:bkT(m,[o.x])*100,ok:o.s.r>=bkT(m,[o.x])})),{fmt:v=>fD(v,2)+"%",markLabel:`Target ${fD(BKT*100,1)}%`}).replace(/ · [\d.,]+%<\/text>/g,"</text>"):'<p style="color:var(--muted)">Chưa có số.</p>'}</div>
   </div>
-  <div class="sec">BÁN KÈM THEO ${u.length} KHO CHÍNH <small>${perLbl(m)} · so kỳ trước: ${prevLbl(pp)||"–"} · số kho chính đã gộp các kho phụ cùng tỉnh</small></div>
+  <div class="sec">BÁN KÈM THEO ${u.length} KHO CHÍNH <small>${perLbl(m)} · so kỳ trước: ${prevLbl(pp)||"–"} · số kho chính đã gộp các kho phụ cùng tỉnh · bấm vào kho để xem từng nhân viên</small></div>
   <div class="tw"><table><thead><tr><th class="l">Kho chính</th><th>Tổng đơn</th><th>Đơn bán kèm</th><th>Tỷ lệ</th><th>Kỳ trước<div class="code">${prevLbl(pp)}</div></th><th>So kỳ trước</th><th>Tổng doanh thu đơn bán kèm</th><th>So với kỳ trước</th></tr></thead><tbody>${rows}</tbody></table></div>
   <p style="color:var(--muted);font-size:12px">${BK_SOURCE} Doanh thu đơn bán kèm = Giá × Số lượng mọi dòng của các đơn bán kèm. Số đơn và doanh thu tháng đang chạy là số thực tế, không quy đổi cả tháng; tỷ lệ so kỳ trước tính bằng điểm %.</p>
   ${bkDaySec(u,m,BKT)}`;
@@ -1619,11 +1619,19 @@ function nvKhoDet(code,id,kind,span){const m=ST.month,ms=nvMonths(m),pp=prevPer(
   for(const r of rs){S[r.id]=nvStat(r,ms);S[r.id].P=pms.length?nvStat(r,pms):null}
   const nm=r=>`<td class="l"><b>${esc(r.ten)}</b> <span class="code">${esc(r.id)} · ${esc(r.cv)}${r.tt!=="Hoạt động"?" · "+esc(r.tt):""}</span></td>`,op=r=>r.tt!=="Hoạt động"?' style="opacity:.6"':"";
   const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||unitBy(code).name)}</b> <span class="code">${esc(perLbl(m))}</span>`;
-  if(kind==="dt"&&code.startsWith("DNB")&&!ms.some(i=>nvHasM(true,i).includes("ns")))return wrap(`<span class="code">Chưa có data TMS Đông Nam Bộ cho ${esc(perLbl(m))} nên chưa có doanh thu từng nhân viên.</span>`);
+  if((kind==="dt"||kind==="bk")&&code.startsWith("DNB")&&!ms.some(i=>nvHasM(true,i).includes("ns")))return wrap(`<span class="code">Chưa có data TMS Đông Nam Bộ cho ${esc(perLbl(m))} nên chưa có ${kind==="bk"?"bán kèm":"doanh thu"} từng nhân viên.</span>`);
   if(kind==="dt"){const T=rs.reduce((a,r)=>a+S[r.id].dt,0),BKT=bkT(m,[unitBy(code)]);rs.sort((a,b)=>S[b.id].dt-S[a.id].dt||S[b.id].don-S[a.id].don);
     const tr=r=>{const s=S[r.id],P=s.P;return `<tr${op(r)}>${nm(r)}<td>${s.don?fN(s.don):"–"}</td><td>${s.sl?fN(s.sl):"–"}</td><td><b>${s.dt?fM(s.dt):"–"}</b></td><td>${T&&s.dt?fP(s.dt/T):"–"}</td><td>${P&&(P.dt||s.dt)?fM(P.dt)+" "+chg(s.dt,P.dt):"–"}</td><td>${s.don?fN(s.bk):"–"}</td><td>${s.rBK!=null?red(s.rBK<BKT,fR(s.rBK)):"–"}</td><td>${s.bkdt?fM(s.bkdt):"–"}</td></tr>`};
     return wrap(`${head}<table style="width:auto;min-width:760px;font-size:12px;margin-top:4px"><thead><tr><th class="l">Nhân viên</th><th>Đơn</th><th>SL</th><th>Doanh thu</th><th>% DT nhân viên kho</th><th>Kỳ trước${pp?" <span class=code>"+prevLbl(pp)+"</span>":""}</th><th>Đơn bán kèm</th><th>Tỷ lệ BK</th><th>DT bán kèm</th></tr></thead><tbody>${rs.map(tr).join("")}<tr class="tot"><td class="l">Cộng ${rs.length} nhân viên</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].don,0))}</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].sl,0))}</td><td>${fM(T)}</td><td>${T?"100%":"–"}</td><td>${pms.length?fM(rs.reduce((a,r)=>a+(S[r.id].P?S[r.id].P.dt:0),0)):"–"}</td><td>${fN(rs.reduce((a,r)=>a+S[r.id].bk,0))}</td><td></td><td>${fM(rs.reduce((a,r)=>a+S[r.id].bkdt,0))}</td></tr></tbody></table>
     <div class="code" style="margin-top:4px">Doanh thu nhân viên = đơn có nhân viên đứng đầu “Danh sách giao hàng” (cùng quy tắc tab Nhân viên), nên tổng có thể khác doanh thu tỉnh ở bảng trên (tỉnh gồm cả kho phụ, thợ ngoài danh sách). Xếp theo doanh thu giảm dần.</div>`)}
+  if(kind==="bk"){const BKT=bkT(m,[unitBy(code)]),f2=v=>v==null?"–":fD(v*100,2)+"%";
+    const add=(k,q)=>rs.reduce((a,r)=>{const o=q?S[r.id].P:S[r.id];return a+(o&&o[k]||0)},0),t={don:add("don"),bk:add("bk"),bkdt:add("bkdt")},tp=pms.length&&add("don",1)?{don:add("don",1),bk:add("bk",1),bkdt:add("bkdt",1)}:null;
+    for(const o of [t,tp])if(o)o.rBK=o.don?o.bk/o.don:null;
+    rs.sort((a,b)=>(S[b.id].don>0)-(S[a.id].don>0)||(S[b.id].rBK||0)-(S[a.id].rBK||0)||S[b.id].bk-S[a.id].bk||S[b.id].don-S[a.id].don);
+    const cells=(s,P)=>`<td>${s.don?fN(s.don):"–"}</td><td>${s.don?fN(s.bk):"–"}</td><td>${s.rBK==null?"–":`<b>${f2(s.rBK)}</b> ${pill(s.rBK>=BKT)}`}</td><td>${P&&P.rBK!=null?`${f2(P.rBK)} <span class="code">${fN(P.bk)}/${fN(P.don)}</span>`:"–"}</td><td>${s.rBK!=null&&P&&P.rBK!=null?chg(s.rBK*100,P.rBK*100,{abs:x=>fD(x,2)+" điểm %"}):"–"}</td><td>${s.bkdt?fM(s.bkdt):"–"}</td><td>${P&&P.don&&(P.bkdt||s.bkdt)?fM(P.bkdt):"–"}</td>`;
+    const co=rs.filter(r=>S[r.id].don>0),k0=co.filter(r=>!S[r.id].bk).length,dat=co.filter(r=>S[r.id].rBK>=BKT).length;
+    return wrap(`${head} <span class="code">· target ${f2(BKT)} · ${fN(co.length)} người có đơn: ${fN(dat)} đạt target, ${fN(k0)} chưa có đơn bán kèm</span><table style="width:auto;min-width:820px;font-size:12px;margin-top:4px"><thead><tr><th class="l">Nhân viên</th><th>Tổng đơn</th><th>Đơn bán kèm</th><th>Tỷ lệ</th><th>Kỳ trước${pp?" <span class=code>"+prevLbl(pp)+"</span>":""}</th><th>So kỳ trước</th><th>DT bán kèm</th><th>DT kỳ trước</th></tr></thead><tbody>${rs.map(r=>`<tr${op(r)}>${nm(r)}${cells(S[r.id],S[r.id].P)}</tr>`).join("")}<tr class="tot"><td class="l">Cộng ${rs.length} nhân viên</td>${cells(t,tp)}</tr></tbody></table>
+    <div class="code" style="margin-top:4px">Đơn tính cho người đứng đầu “Danh sách giao hàng”. Tổng có thể khác số của kho ở bảng trên: bảng này lấy theo danh sách nhân viên hiện tại, mọi đơn của người đó; số của kho lấy mẫu số theo danh sách thợ của báo cáo T11 (Đông Nam Bộ: 01/12) và tính cả đơn bán kèm do người ngoài danh sách thực hiện. Xếp theo tỷ lệ giảm dần; người chưa có đơn xếp cuối.</div>`)}
   const bad=s=>(s.kn||0)*100+(s.tn||0)*100+(s.s13||0);rs.sort((a,b)=>bad(S[b.id])-bad(S[a.id])||S[b.id].don-S[a.id].don);
   const knOf=r=>[...(ms.includes(NVM.cur)?r.kn.map(k=>({...k,m:NVM.cur})):[]),...((NVM.kn||{})[r.id]||[]).filter(k=>ms.includes(k.m)&&k.m!==NVM.cur)];
   const tnOf=r=>[...(ms.includes(NVM.cur)?r.tn.map(k=>({...k,m:NVM.cur})):[]),...((NVM.tn||{})[r.id]||[]).filter(k=>ms.includes(k.m)&&k.m!==NVM.cur)];
