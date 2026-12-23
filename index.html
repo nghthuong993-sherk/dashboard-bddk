@@ -1606,6 +1606,10 @@ function kpiCard(lab,val,unit,tg,r,ok,extra="",okTxt,badTxt){
   <div class="meter"><i style="width:${Math.min(100,(r||0)*100)}%;background:${ok===false?"var(--bad)":"var(--ok)"}"></i></div>
   <div class="foot">${pill(ok,okTxt,badTxt)}<b>${fP(r)}</b></div></div>`;
 }
+/* chi phí / SP của phạm vi + kỳ (người dùng chọn 23/12/2026): Σ chi phí ÷ Σ SP của mô hình chi phí (REAL_CP.d) */
+function cpSp(units,m){if(!REAL_CP)return null;let y=ST.year;if(isPer(m)&&String(m).startsWith("C:"))y=+m.split(":")[1];let c=0,s=0;
+  for(const i of monthsOf(m,y))for(const u of units){const r=REAL_CP.d[`${y}|${i}|${u.code}`];if(!r)continue;c+=CPK.reduce((a,[k])=>a+r[CPI[k]],0);s+=r[CPI.sp]}
+  return s?{v:c/s,cp:c,sp:s}:null}
 /* năng suất (thời gian thực hiện) của phạm vi + kỳ: Σ phút ÷ Σ SP hợp lệ; KPI bình quân theo SP có KPI */
 function tgScope(units,m){if(!REAL_TG)return null;let y=ST.year;if(isPer(m)&&String(m).startsWith("C:"))y=+m.split(":")[1];if(y!==REAL_TG.year)return null;
   const ms=monthsOf(m,y).filter(i=>REAL_TG.s[i]);if(!ms.length)return null;const S=ms.length===1?REAL_TG.s[ms[0]]:tgAgg(ms);let N=0,MIN=0,K=0,KW=0;
@@ -1616,13 +1620,13 @@ function vTong(){
   const u=scopeUnits(),m=ST.month,S=summary(u,m),pp=prevPer(m),P=prevSum(u,m)||{sl:[],dt:[],cp:[]};
   const B=bkGet(u,m),BP=pp?cmpP(B,bkGet(u,pp),u):null,BT=bkT(m,u),rBK=B&&B.r!=null&&BT?B.r/BT:null;
   const G=tgScope(u,m),GP=pp?tgScope(u,pp):null,tol=REAL_TG?REAL_TG.tol:.2,rTG=G&&G.kpi?G.kpi/G.tb:null,okTG=G&&G.kpi?G.tb<=G.kpi*(1+tol):null;
-  const rCP=S.cpP&&P.cpP?S.cpP/P.cpP:null,okCP=rCP==null?null:rCP<=1;
+  const C=cpSp(u,m),CP=pp?cpSp(u,pp):null,rCP=C&&CP?C.v/CP.v:null,okCP=rCP==null?null:rCP<=1;
   const fields=[
     ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null,"Đạt khi 100% tiêu chí đạt",P.qN?`${P.qOkN}/${P.qN} đạt`:"–",chg(S.qN?S.qOkN:null,P.qN?P.qOkN:null,{abs:d=>fN(d)+" tiêu chí"})],
     ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT),"Gói BDĐK + khách lẻ có phí; dự kiến = thực đạt quy đổi theo số ngày",fM(P.dtP),chg(S.dtP,P.dtP)],
     ["BÁN KÈM",fP(BT),B?fP(B.r):"–",B?fP(B.r):"–",rBK,rBK==null?null:rBK>=1,`Đơn bán kèm / đơn thợ BDĐK${B?` · ${fN(B.b)}/${fN(B.n)} đơn`:""}; tỷ lệ, không cộng dồn`,BP?fP(BP.r):"–",chg(B&&B.r,BP&&BP.r,{abs:d=>fD(d*100,2)+" điểm %"})],
     ["NĂNG SUẤT",G&&G.kpi?fD(G.kpi,1)+" phút/SP":"–",G?fD(G.tb,1)+" phút/SP":"–",G?fD(G.tb,1)+" phút/SP":"–",rTG,okTG,`Thời gian thực hiện TB / SP so KPI; đạt khi không chậm hơn KPI quá ${fN(tol*100)}%`,GP?fD(GP.tb,1)+" phút/SP":"–",chg(G&&G.tb,GP&&GP.tb,{rev:true})],
-    ["CHI PHÍ",`≤ kỳ trước`,fM(S.cp[1]),fM(S.cpP),rCP,okCP,"Không có target: càng thấp càng tốt, đạt khi chi phí dự kiến ≤ kỳ trước",fM(P.cpP),chg(S.cpP,P.cpP,{rev:true})]];
+    ["CHI PHÍ / SP",`≤ kỳ trước`,C?fN(C.v)+"đ/SP":"–",C?fN(C.v)+"đ/SP":"–",rCP,okCP,`Không có target: càng thấp càng tốt, đạt khi chi phí/SP ≤ kỳ trước${C?` · ${fM(C.cp)} / ${fN(C.sp)} SP`:""}; tỷ lệ, không cộng dồn`,CP?fN(CP.v)+"đ/SP":"–",chg(C&&C.v,CP&&CP.v,{rev:true})]];
   const pl=prevLbl(prevPer(m));
   const nOk=fields.filter(f=>f[5]).length;
   return `<div class="grid kpis">
@@ -1630,7 +1634,7 @@ function vTong(){
    ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),chgLine(S.dtP,P.dtP,m))}
    ${kpiCard("Bán kèm",B?fP(B.r):"–","",`Target: ${fP(BT)}${B?` · ${fN(B.b)}/${fN(B.n)} đơn`:""}`,rBK,rBK==null?null:rBK>=1,chgLine(B&&B.r,BP&&BP.r,m,{abs:d=>fD(d*100,2)+" điểm %"}))}
    ${kpiCard("Năng suất",G?fD(G.tb,1):"–","phút/SP",`KPI: ${G&&G.kpi?fD(G.kpi,1)+" phút/SP":"–"} · thời gian thực hiện`,rTG,okTG,chgLine(G&&G.tb,GP&&GP.tb,m,{rev:true}),"ĐẠT","CHẬM HƠN KPI")}
-   ${kpiCard("Chi phí dự kiến",fM(S.cpP),"",`Kỳ trước: ${fM(P.cpP)} · đã chi ${fM(S.cp[1])}`,rCP,okCP,chgLine(S.cpP,P.cpP,m,{rev:true}),"THẤP HƠN KỲ TRƯỚC","CAO HƠN KỲ TRƯỚC")}
+   ${kpiCard("Chi phí / SP",C?fN(C.v)+"đ":"–","/SP",`Kỳ trước: ${CP?fN(CP.v)+"đ/SP":"–"}${C?` · ${fM(C.cp)} / ${fN(C.sp)} SP`:""}`,rCP,okCP,chgLine(C&&C.v,CP&&CP.v,m,{rev:true}),"KHÔNG CAO HƠN KỲ TRƯỚC","CAO HƠN KỲ TRƯỚC")}
   </div>
   <div class="sec">BẢNG TỔNG HỢP 5 LĨNH VỰC <small>${scopeName()} · ${perLbl(m)} · ${nOk}/5 lĩnh vực ĐẠT${m===CFG.cur?` · số liệu đến ngày ${CFG.day}`:isPer(m)&&monthsOf(m).includes(CFG.cur)?` · T${CFG.cur} quy đổi cả tháng`:""}</small></div>
   <div class="tw"><table><thead><tr><th class="l">Lĩnh vực</th><th>Target (${isPer(m)?"lũy kế":"cả tháng"})</th><th>Thực đạt hiện tại</th><th>Lũy kế cuối tháng (dự kiến)</th><th>Tỷ lệ dự kiến đạt</th><th>Đánh giá</th><th>Kỳ trước<div class="code">${pl}</div></th><th>So kỳ trước</th></tr></thead><tbody>
