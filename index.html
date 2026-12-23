@@ -1597,7 +1597,9 @@ function vBK(){
     return `<tr class="${cls}" ${attr}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td><td>${fN(s&&s.n)}</td><td>${fN(s&&s.b)}</td><td><b>${fR(s&&s.r)}</b> ${pill(s&&s.r!=null?s.r>=BKT:null)}</td><td>${fR(p&&p.r)}</td><td>${dPt(s,p)}</td>${ddCell(us)}<td><b>${fM(s&&s.d)}</b></td><td>${pp?`<span class="code">${fM(p&&p.d)}</span> ${chg(s&&s.d,p&&p.d)}`:"–"}</td></tr>`};
   let rows="";let lastReg="";
   if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
+  /* kho xếp theo tỷ lệ bán kèm từ cao đến thấp trong từng vùng (người dùng yêu cầu 23/12/2026) */
+  const rO=[...new Set(u.map(x=>x.region))],rk=x=>{const s=bkGet([x],m);return s&&s.r!=null?s.r:-1},uS=[...u].sort((a,b)=>rO.indexOf(a.region)-rO.indexOf(b.region)||rk(b)-rk(a));
+  for(const x of uS){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
     rows+=line(`Kho ${BK_MAIN[x.code]||x.name}`,x.name,[x],"",null,`data-tg="bkk${x.code}"`)+nvKhoDet(x.code,"bkk"+x.code,"bk",nc)}
   const brs=u.map(x=>({x,s:bkGet([x],m)})).filter(o=>o.s&&o.s.r!=null).sort((a,b)=>b.s.r-a.s.r);
   const series=[{name:scopeName(),color:"var(--c1)",area:1,data:M12(i=>{const s=bkGet(u,i);return s&&s.r!=null?s.r*100:null})},{name:"Target",color:"var(--c2)",dash:1,data:M12(i=>ms.includes(i)?bkTi(i)*100:null)}];
@@ -2097,9 +2099,10 @@ function bcNvDet(code,tid,i,D,P,keys,span){const rs=NV.rows.filter(r=>r.kho===co
   if(!rs.length)return wrap(`<span class="code">Chưa có danh sách nhân viên cho kho này.</span>`);
   if(!bcNvHas(i))return wrap(`<span class="code">Chi tiết nhân viên theo ngày có ${NVM&&NVM.dd?[...new Set(Object.values(NVM.dd).flatMap(o=>Object.keys(o)))].sort((a,b)=>a-b).map(x=>"T"+x).join(", "):"–"}.</span>`);
   const L=rs.map(r=>({r,v:keys.map(k=>[bcNvVal(k,r.id,i,D,D),bcNvVal(k,r.id,i,P,P),bcNvVal(k,r.id,i,1,D)])})).filter(o=>o.v.some(x=>x[0]!=null||x[1]!=null||x[2]!=null));
-  const k0=keys[0],sv=o=>{const v=o.v[0][0];return v==null?-1e12:k0==="bk"?v.r:k0==="tg"?-v.tb:v};L.sort((a,b)=>sv(b)-sv(a));
+  /* có chọn bán kèm: xếp theo tỷ lệ bán kèm lũy kế tháng từ cao đến thấp (người dùng yêu cầu 23/12/2026); không thì theo chỉ số đầu, ngày báo cáo */
+  const jb=keys.indexOf("bk"),k0=jb>=0?"bk":keys[0],j0=jb>=0?jb:0,sv=o=>{const v=jb>=0?o.v[jb][2]:o.v[0][0];return v==null?-1e12:k0==="bk"?v.r*1e6+v.b:k0==="tg"?-v.tb:v};L.sort((a,b)=>sv(b)-sv(a));
   const cs=(k,v)=>k==="bk"?(v?`${fD(v.r*100,1)}% <span class="code">${fN(v.b)}/${fN(v.n)}</span>`:"–"):bcShow(k,v);
-  const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">ngày ${D}/${i} · xếp theo ${esc(BC_K.find(x=>x[0]===k0)[1].toLowerCase())} ngày ${D}/${i} · ${L.length}/${rs.length} người có số trong tháng</span>`;
+  const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">ngày ${D}/${i} · xếp theo ${esc(BC_K.find(x=>x[0]===k0)[1].toLowerCase())} ${k0==="bk"?`lũy kế 1–${D}/${i}, cao đến thấp`:`ngày ${D}/${i}`} · ${L.length}/${rs.length} người có số trong tháng</span>`;
   const th=`<tr><th class="l" rowspan="2">Nhân viên</th>${keys.map(k=>`<th colspan="4">${BC_K.find(x=>x[0]===k)[1]}</th>`).join("")}</tr><tr>${keys.map(()=>`<th>Ngày ${D}/${i}</th><th>Ngày ${P>=1?P+"/"+i:"–"}</th><th>Tăng/giảm</th><th>Lũy kế 1–${D}</th>`).join("")}</tr>`;
   const tr=L.map(o=>`<tr${o.r.tt!=="Hoạt động"?' style="opacity:.6"':""}><td class="l"><b>${esc(o.r.ten)}</b> <span class="code">${esc(o.r.id)} · ${esc(o.r.cv)}${o.r.tt!=="Hoạt động"?" · "+esc(o.r.tt):""}</span></td>${keys.map((k,j)=>{const[a,b,c]=o.v[j];return `<td><b>${cs(k,a)}</b></td><td>${cs(k,b)}</td><td>${bcChg(k,a,b)}</td><td>${cs(k,c)}</td>`}).join("")}</tr>`).join("");
   const tgx=keys.includes("tg")&&bcTgHas(i)?`<div style="margin-top:12px"><b>Năng suất theo nhóm hàng · kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">thời gian thực hiện, phút/SP</span></div>${bcTgTab([{code}],i,D,P)}<div style="margin-top:10px"><b>Năng suất theo nhóm hàng · từng nhân viên</b></div>${bcTgNvTab(rs,i,D,P)}`:"";
