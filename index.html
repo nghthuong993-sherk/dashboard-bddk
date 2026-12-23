@@ -1435,7 +1435,7 @@ const ADMIN_ONLY_TABS=new Set(["data"]);
 async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 let IS_ADMIN=!!ADMIN_HASH&&(()=>{try{return localStorage.getItem("bddk.admin")===ADMIN_HASH}catch(e){return false}})();
 function applyRole(){document.querySelectorAll(".adm").forEach(el=>el.hidden=!IS_ADMIN);document.querySelectorAll(".viewer").forEach(el=>el.hidden=IS_ADMIN)}
-const TABS=[["tong","Tổng quan"],["cl","Chất lượng"],["sl","Sản lượng & Đơn giá"],["dv","Cơ cấu dịch vụ"],["cp","Chi phí"],["dt","Doanh thu"],["bk","Bán kèm"],["bc","Báo cáo"],["vt","Vượt trội"],["tinh","Tỉnh"],["hd","Hành động"],["ppt","Trình chiếu (PPT)"],["data","Dữ liệu cần nhập"]];
+const TABS=[["tong","Tổng quan"],["cl","Chất lượng"],["dt","Doanh thu"],["bk","Bán kèm"],["cp","Chi phí"],["sl","Sản lượng & Đơn giá"],["dv","Cơ cấu dịch vụ"],["bc","Báo cáo"],["vt","Vượt trội"],["tinh","Tỉnh"],["hd","Hành động"],["ppt","Trình chiếu (PPT)"],["data","Dữ liệu cần nhập"]];
 
 /* ===================== LƯU TRỮ ===================== */
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
