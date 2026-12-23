@@ -2142,13 +2142,16 @@ function vBC(){
   const head2=BC.k.map(()=>`<th>Ngày ${dl(D)}</th><th>Ngày ${P>=1?dl(P):"–"}</th><th>Tăng/giảm</th>`).join("");
   const line=(name,code,us,cls,attr="")=>`<tr class="${cls}" ${attr}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${BC.k.map(k=>{const a=bcVal(k,us,i,D),b=bcVal(k,us,i,P);
       return `<td><b>${bcShow(k,a)}</b>${k==="bk"&&a?`<div class="code">${fN(a.b)}/${fN(a.n)}</div>`:""}</td><td>${bcShow(k,b)}</td><td>${bcChg(k,a,b)}</td>`}).join("")}</tr>`;
+  /* kho xếp từ tốt đến kém trong từng vùng (người dùng yêu cầu 23/12/2026): có chọn bán kèm → tỷ lệ bán kèm lũy kế tháng; không thì chỉ số đầu của ngày báo cáo (năng suất: ít phút hơn đứng trước) */
+  const kS=BC.k.includes("bk")?"bk":BC.k[0],rO=[...new Set(u.map(x=>x.region))],kv=x=>{const v=kS==="bk"?bcCum("bk",[x],i,D):bcVal(kS,[x],i,D);return v==null?-1e15:kS==="bk"?v.r*1e6+v.b:kS==="tg"?-v.tb:kS==="ns"?v.tb:v};
+  const uS=[...u].sort((a,b)=>rO.indexOf(a.region)-rO.indexOf(b.region)||kv(b)-kv(a));
   let rows="",lastReg="";if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
+  for(const x of uS){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
     rows+=line(`${x.name} · Kho ${BK_MAIN[x.code]||x.name}`,x.code,[x],"",`data-tg="bcn${x.code}" title="Bấm để xem từng nhân viên"`)+bcNvDet(x.code,"bcn"+x.code,i,D,P,BC.k,1+3*BC.k.length)}
   const lineCK=(name,code,us,cls)=>`<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${BC.k.map(k=>{const a=bcCum(k,us,i,D),b=pm?bcCum(k,us,pm,Dp):null;
       return `<td><b>${bcCumShow(k,a)}</b></td><td>${bcCumShow(k,b)}</td><td>${bcCumChg(k,a,b)}</td>`}).join("")}</tr>`;
   let rowsCK="",lr2="";if(ST.unit==="ALL")rowsCK+=lineCK(scopeName(),"",u,"tot");
-  for(const x of u){if(x.region!==lr2&&ST.unit==="ALL"&&multiReg()){rowsCK+=lineCK(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lr2=x.region}
+  for(const x of uS){if(x.region!==lr2&&ST.unit==="ALL"&&multiReg()){rowsCK+=lineCK(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lr2=x.region}
     rowsCK+=lineCK(`${x.name} · Kho ${BK_MAIN[x.code]||x.name}`,x.code,[x],"")}
   /* 7 ngày gần nhất của phạm vi */
   const d7=days.filter(d=>d<=D).slice(-7).reverse();
@@ -2156,7 +2159,7 @@ function vBC(){
   return `${pick}${sel}
   <div class="sec">KẾT QUẢ NGÀY ${dl(D)}/${ST.year} · ${esc(scopeName())}</div>
   <div class="grid kpis">${cards}</div>
-  <div class="sec">THEO VÙNG / TỈNH <small>riêng ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} · bấm vào kho để xem từng nhân viên</small></div>
+  <div class="sec">THEO VÙNG / TỈNH <small>riêng ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} · kho xếp theo ${esc(BC_K.find(x=>x[0]===kS)[1].toLowerCase())} ${kS==="bk"?`lũy kế 1–${dl(D)}`:`ngày ${dl(D)}`}, tốt nhất đứng đầu · bấm vào kho để xem từng nhân viên</small></div>
   <div class="tw"><table><thead><tr><th class="l" rowspan="2">Phạm vi</th>${head}</tr><tr>${head2}</tr></thead><tbody>${rows}</tbody></table></div>
   ${BC.k.includes("tg")?`<div class="sec">NĂNG SUẤT THEO NHÓM HÀNG · ${esc(scopeName())} <small>thời gian thực hiện (phút/SP) ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} và lũy kế 1–${D}/${i} so KPI</small></div>${bcTgTab(u,i,D,P)}`:""}
   <div class="sec">LŨY KẾ SO CÙNG KỲ THÁNG TRƯỚC <small>${pm?`1–${D}/${i} so với 1–${Dp}/${pm}`:"tháng trước chưa có số theo ngày"}</small></div>
