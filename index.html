@@ -1601,6 +1601,11 @@ function stackBar(cats,series){
 const M12=f=>Array.from({length:12},(_,i)=>f(i+1));
 
 /* ===================== CÁC TAB ===================== */
+/* doanh thu đến ngày hiện tại (người dùng yêu cầu 23/12/2026): thực đạt đến ngày CFG.day so target quy theo ngày (tháng hiện hành chia theo ngày, tháng trước tính đủ) */
+function dtNow(units,m,f){if(ST.year!==2026||isPer(m)&&String(m).startsWith("C:"))return null;const ms=monthsOf(m,2026);if(!ms.includes(CFG.cur))return null;
+  let t=null,a=null,at=null;for(const i of ms){const r=f(units,i);const k=i===CFG.cur?CFG.day/dimCur():1;if(r[0]!=null)t=(t||0)+r[0]*k;if(r[1]!=null)a=(a||0)+r[1];const g=r.tg!==undefined?r.tg:r[1];if(g!=null)at=(at||0)+g}
+  return{t,a,at,r:rate(t,at)}}
+function nowLine(n){if(!n)return"";return `<div class="tg" style="margin-top:2px">Đến ngày ${CFG.day}/${CFG.cur}: <b>${fM(n.a)}</b> / target ${fM(n.t)} · <b style="color:${okNorm(n.r)===false?"var(--bad)":"var(--ok)"}">${fP(n.r)}</b></div>`}
 function kpiCard(lab,val,unit,tg,r,ok,extra="",okTxt,badTxt){
   return `<div class="card kpi ${ok===false?"s-bad":ok?"s-ok":""}"><div class="lab">${lab}</div><div class="val">${val} <small>${unit||""}</small></div><div class="tg">${tg}</div>${extra}
   <div class="meter"><i style="width:${Math.min(100,(r||0)*100)}%;background:${ok===false?"var(--bad)":"var(--ok)"}"></i></div>
@@ -1620,10 +1625,10 @@ function vTong(){
   const u=scopeUnits(),m=ST.month,S=summary(u,m),pp=prevPer(m),P=prevSum(u,m)||{sl:[],dt:[],cp:[]};
   const B=bkGet(u,m),BP=pp?cmpP(B,bkGet(u,pp),u):null,BT=bkT(m,u),rBK=B&&B.r!=null&&BT?B.r/BT:null;
   const G=tgScope(u,m),GP=pp?tgScope(u,pp):null,tol=REAL_TG?REAL_TG.tol:.2,rTG=G&&G.kpi?G.kpi/G.tb:null,okTG=G&&G.kpi?G.tb<=G.kpi*(1+tol):null;
-  const C=cpSp(u,m),CP=pp?cpSp(u,pp):null,rCP=C&&CP?C.v/CP.v:null,okCP=rCP==null?null:rCP<=1;
+  const DN=dtNow(u,m,dtSum),C=cpSp(u,m),CP=pp?cpSp(u,pp):null,rCP=C&&CP?C.v/CP.v:null,okCP=rCP==null?null:rCP<=1;
   const fields=[
     ["CHẤT LƯỢNG",`${QC.length} tiêu chí`,`${S.qOkN}/${S.qN} đạt`,`${S.qOkN}/${S.qN} đạt`,S.rQ,S.qN?S.qOkN===S.qN:null,"Đạt khi 100% tiêu chí đạt",P.qN?`${P.qOkN}/${P.qN} đạt`:"–",chg(S.qN?S.qOkN:null,P.qN?P.qOkN:null,{abs:d=>fN(d)+" tiêu chí"})],
-    ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT),"Gói BDĐK + khách lẻ có phí; dự kiến = thực đạt quy đổi theo số ngày",fM(P.dtP),chg(S.dtP,P.dtP)],
+    ["TỔNG DOANH THU",fM(S.dt[0]),fM(S.dt[1]),fM(S.dtP),S.rDT,okNorm(S.rDT),"Gói BDĐK + khách lẻ có phí; dự kiến = thực đạt quy đổi theo số ngày"+(DN?` · đến ngày ${CFG.day}/${CFG.cur}: ${fM(DN.a)} / target ${fM(DN.t)} (${fP(DN.r)})`:""),fM(P.dtP),chg(S.dtP,P.dtP)],
     ["BÁN KÈM",fP(BT),B?fP(B.r):"–",B?fP(B.r):"–",rBK,rBK==null?null:rBK>=1,`Đơn bán kèm / đơn thợ BDĐK${B?` · ${fN(B.b)}/${fN(B.n)} đơn`:""}; tỷ lệ, không cộng dồn`,BP?fP(BP.r):"–",chg(B&&B.r,BP&&BP.r,{abs:d=>fD(d*100,2)+" điểm %"})],
     ["NĂNG SUẤT",G&&G.kpi?fD(G.kpi,1)+" phút/SP":"–",G?fD(G.tb,1)+" phút/SP":"–",G?fD(G.tb,1)+" phút/SP":"–",rTG,okTG,`Thời gian thực hiện TB / SP so KPI; đạt khi không chậm hơn KPI quá ${fN(tol*100)}%`,GP?fD(GP.tb,1)+" phút/SP":"–",chg(G&&G.tb,GP&&GP.tb,{rev:true})],
     ["CHI PHÍ / SP",`≤ kỳ trước`,C?fN(C.v)+"đ/SP":"–",C?fN(C.v)+"đ/SP":"–",rCP,okCP,`Không có target: càng thấp càng tốt, đạt khi chi phí/SP ≤ kỳ trước${C?` · ${fM(C.cp)} / ${fN(C.sp)} SP`:""}; tỷ lệ, không cộng dồn`,CP?fN(CP.v)+"đ/SP":"–",chg(C&&C.v,CP&&CP.v,{rev:true})]];
@@ -1631,7 +1636,7 @@ function vTong(){
   const nOk=fields.filter(f=>f[5]).length;
   return `<div class="grid kpis">
    ${kpiCard("Chất lượng",`${S.qOkN}/${S.qN}`,"tiêu chí đạt",`Bộ ${QC.length} tiêu chí BDĐK`,S.rQ,S.qN?S.qOkN===S.qN:null,chgLine(S.qN?S.qOkN:null,P.qN?P.qOkN:null,m,{abs:d=>fN(d)+" tiêu chí"}))}
-   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),chgLine(S.dtP,P.dtP,m))}
+   ${kpiCard("Doanh thu",fM(S.dtP),"",`Target ${isPer(m)?"lũy kế":"cả tháng"}: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),nowLine(DN)+chgLine(S.dtP,P.dtP,m))}
    ${kpiCard("Bán kèm",B?fP(B.r):"–","",`Target: ${fP(BT)}${B?` · ${fN(B.b)}/${fN(B.n)} đơn`:""}`,rBK,rBK==null?null:rBK>=1,chgLine(B&&B.r,BP&&BP.r,m,{abs:d=>fD(d*100,2)+" điểm %"}))}
    ${kpiCard("Năng suất",G?fD(G.tb,1):"–","phút/SP",`KPI: ${G&&G.kpi?fD(G.kpi,1)+" phút/SP":"–"} · thời gian thực hiện`,rTG,okTG,chgLine(G&&G.tb,GP&&GP.tb,m,{rev:true}),"ĐẠT","CHẬM HƠN KPI")}
    ${kpiCard("Chi phí / SP",C?fN(C.v)+"đ":"–","/SP",`Kỳ trước: ${CP?fN(CP.v)+"đ/SP":"–"}${C?` · ${fM(C.cp)} / ${fN(C.sp)} SP`:""}`,rCP,okCP,chgLine(C&&C.v,CP&&CP.v,m,{rev:true}),"KHÔNG CAO HƠN KỲ TRƯỚC","CAO HƠN KỲ TRƯỚC")}
@@ -1946,8 +1951,8 @@ function bkDaySec(u,m,BKT){const days=dayList(m);if(!days.length)return `<div cl
 function vDT(){
   const u=scopeUnits(),m=ST.month,S=summary(u,m);const cols=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)"];
   const pp=prevPer(m),P=prevSum(u,m)||{};
-  return `<div class="grid kpis">${kpiCard("Tổng doanh thu",fM(S.dtP),"",`Target: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),chgLine(S.dtP,P.dtP,m))}
-   ${DTG.map(g=>{const r=sum(u,m,g.key);const p=proj(m,r[1]);const x=rate(r[0],pa(m,r));return kpiCard(g.name,fM(p),"",`Target: ${fM(r[0])}`,x,okNorm(x),chgLine(p,pp?sum(u,pp,g.key)[1]:null,m))}).join("")}</div>
+  return `<div class="grid kpis">${kpiCard("Tổng doanh thu",fM(S.dtP),"",`Target: ${fM(S.dt[0])}`,S.rDT,okNorm(S.rDT),nowLine(dtNow(u,m,dtSum))+chgLine(S.dtP,P.dtP,m))}
+   ${DTG.map(g=>{const r=sum(u,m,g.key);const p=proj(m,r[1]);const x=rate(r[0],pa(m,r));return kpiCard(g.name,fM(p),"",`Target: ${fM(r[0])}`,x,okNorm(x),nowLine(dtNow(u,m,(us,i)=>sum(us,i,g.key)))+chgLine(p,pp?sum(u,pp,g.key)[1]:null,m))}).join("")}</div>
   <div class="grid two" style="margin-top:12px">
    <div class="card"><h3>Doanh thu theo nhóm, 12 tháng</h3><div class="sub">${scopeName()}</div>${stackBar(M12(i=>"T"+i),DTG.map((g,i)=>({name:g.name,color:cols[i],data:M12(k=>sum(u,k,g.key)[1])})))}</div>
    <div class="card"><h3>Doanh thu theo tỉnh</h3><div class="sub">${perLbl(m)} · dự kiến cuối tháng</div>${barH(u.map(x=>{const r=dtSum([x],m);const p=proj(m,r[1]);return{name:x.name,a:p,t:r[0],ok:okNorm(rate(r[0],p))}}),{fmt:fM})}</div>
