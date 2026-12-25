@@ -1102,25 +1102,26 @@ function bcGoal(k,us,i,D,c){const so=new Date(ST.year,i,0).getDate();
 const bcEv=(k,ok)=>ok==null?"–":k==="dt"||k==="sl"?(ok?"KỊP TIẾN ĐỘ":"CHẬM TIẾN ĐỘ"):ok?"ĐẠT":"CHƯA ĐẠT";
 const PP_NOTE={dt:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",sl:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",bk:"Bán kèm = đơn bán kèm ÷ tổng đơn thợ BDĐK; tăng/giảm tính bằng điểm %.",tg:"Năng suất = thời gian thực hiện TB (phút/SP), giảm là tốt; đạt khi lũy kế không chậm hơn KPI quá 20%.",ln:"LN = DT tính LN − chi phí BDĐK; đạt khi có lãi và % LN từ 15% trở lên."};
 function buildDeck(){
-  const ks=bcSel().k,i=bcMonth(),days=i&&REAL_DAY?dayList(i).map(x=>x.d):[];if(!days.length)return[];
-  const D=bcDay(i,days),P=D-1,U=scopeUnits(),dl=d=>`${d}/${i}`,pD=P>=1?dl(P):"–",nm=k=>BC_K.find(x=>x[0]===k)[1],NM=k=>nm(k).toUpperCase();
+  const R=bcPer();if(!R)return[];
+  const ks=bcSel().k,{i,D}=R,mm=R.m==="m",U=scopeUnits(),dl=d=>`${d}/${i}`,nm=k=>BC_K.find(x=>x[0]===k)[1],NM=k=>nm(k).toUpperCase(),RL=bcRecent(R).reverse(),dv=mm?"THÁNG":R.m==="w"?"TUẦN":"NGÀY";
   const pm=i>1?i-1:null,Dp=pm?Math.min(D,new Date(ST.year,pm,0).getDate()):0,ckH=pm?`T${pm} (1–${Dp}/${pm})`:"Cùng kỳ";
-  const den=`NGÀY ${dl(D)}/${ST.year}`,slides=[],many=ks.length>1,off=many?1:0;
+  const den=R.t,slides=[],many=ks.length>1,off=many?1:0;
   const sections=[...(many?["1. TỔNG HỢP CÁC CHỈ SỐ"]:[]),...ks.map((k,j)=>`${j+1+off}. ${NM(k)}`)];
-  slides.push({cover:true,title:`BÁO CÁO DỊCH VỤ BDĐK ${den}`,sub:`${scopeName().toUpperCase()} · MANG LẠI SỰ AN TÂM TRỌN GÓI CHO KHÁCH HÀNG`,agenda:sections});
-  const get=(k,us)=>{const a=bcVal(k,us,i,D),b=bcVal(k,us,i,P),c=bcCum(k,us,i,D),e=pm?bcCum(k,us,pm,Dp):null;return{a,b,c,e,g:bcGoal(k,us,i,D,c)}};
-  const cells=(k,o)=>[cellT(bcTx(bcShow(k,o.a)),{b:true}),cellT(bcTx(bcShow(k,o.b))),cellT(bcTx(bcChg(k,o.a,o.b))),cellT(bcTx(bcCumShow(k,o.c)),{b:true}),cellT(o.g.t),cellT(bcTx(bcCumShow(k,o.e))),cellT(bcTx(bcCumChg(k,o.c,o.e))),okC(bcEv(k,o.g.ok),o.g.ok)];
-  const cols=first=>[{h:first,w:130,a:"left"},{h:`Ngày ${dl(D)}`,w:100},{h:`Ngày ${pD}`,w:100},{h:"Tăng/giảm",w:115},{h:`Lũy kế 1–${dl(D)}`,w:115},{h:"Target / KPI",w:90},{h:ckH,w:110},{h:"So cùng kỳ",w:115},{h:"Đánh giá lũy kế",w:115}];
+  slides.push({cover:true,per:den,title:`BÁO CÁO DỊCH VỤ BDĐK ${den}`,sub:`${scopeName().toUpperCase()} · MANG LẠI SỰ AN TÂM TRỌN GÓI CHO KHÁCH HÀNG`,agenda:sections});
+  const get=(k,us)=>{const a=bcSum(k,us,R.A),b=bcSum(k,us,R.B),c=bcCum(k,us,i,D),e=pm?bcCum(k,us,pm,Dp):null;return{a,b,c,e,g:bcGoal(k,us,i,D,c)}};
+  const cells=(k,o)=>[cellT(bcTx(bcShow(k,o.a)),{b:true}),cellT(bcTx(bcShow(k,o.b))),cellT(bcTx(bcChg(k,o.a,o.b))),...(mm?[]:[cellT(bcTx(bcCumShow(k,o.c)),{b:true})]),cellT(o.g.t),...(mm?[]:[cellT(bcTx(bcCumShow(k,o.e))),cellT(bcTx(bcCumChg(k,o.c,o.e)))]),okC(bcEv(k,o.g.ok),o.g.ok)];
+  const wx=R.m==="w"?22:0;
+  const cols=first=>[{h:first,w:130,a:"left"},{h:R.a,w:100+wx},{h:R.b,w:100+wx},{h:"Tăng/giảm",w:115},...(mm?[]:[{h:`Lũy kế 1–${dl(D)}`,w:115}]),{h:"Target / KPI",w:90},...(mm?[]:[{h:ckH,w:110},{h:"So cùng kỳ",w:115}]),{h:mm?"Đánh giá":"Đánh giá lũy kế",w:115}];
   const nameC=(t,o={})=>cellT(t,Object.assign({b:true,c:PAL.head,a:"left"},o));
   if(many)slides.push({sec:`${sections[0]} – ${den}`,note:"Doanh thu, sản lượng: đánh giá theo tiến độ ngày trong tháng. Năng suất = thời gian thực hiện (phút/SP), giảm là tốt.",panels:[{x:18,y:97,w:924,h:48+30*(ks.length+1),label:`KẾT QUẢ ${den} · ${scopeName().toUpperCase()}`,table:{fs:12,fill:1,cols:cols("Chỉ số"),rows:ks.map(k=>[nameC(nm(k)),...cells(k,get(k,U))])}}]});
   ks.forEach((k,j)=>{
     const n=j+1+off,T=get(k,U),sv=o=>{const v=k==="bk"?o.c:o.a;return v==null?-1e15:k==="bk"?v.r*1e6+v.b:k==="tg"?-v.tb:k==="ln"?v.ln:v};
     const L=U.map(x=>Object.assign({x},get(k,[x]))).sort((a,b)=>sv(b)-sv(a));
     const rows=[...(ST.unit==="ALL"?[[nameC(scopeName()),...cells(k,T)].map(c=>rowStyle("tot",c))]:[]),...L.map(o=>[nameC(o.x.name),...cells(k,o)])];
-    const d7=days.filter(d=>d<=D).slice(-7),dv={dt:v=>v/1e6,sl:v=>v,bk:v=>v.r*100,tg:v=>v.tb,ln:v=>v.ln/1e6}[k],dec=k==="bk"||k==="tg"?1:0;
-    const vals=d7.map(d=>{const v=bcVal(k,U,i,d);return v==null?null:+dv(v).toFixed(dec)});
-    const oks=L.filter(o=>o.g.ok!=null),H=L.filter(o=>sv(o)>-1e15),v1=o=>bcTx(k==="bk"?bcCumShow(k,o.c):bcShow(k,o.a)),kyN=k==="bk"?"lũy kế":`ngày ${dl(D)}`;
-    const ins=[`Lũy kế 1–${dl(D)}: ${bcTx(bcCumShow(k,T.c))}${(k==="dt"||k==="sl")&&T.g.r!=null?`, đạt ${fP(T.g.r)} target tháng (tiến độ ngày ${fP(T.g.td)})`:k==="bk"&&T.c?` (${fN(T.c.b)}/${fN(T.c.n)} đơn), target ${T.g.t}`:k==="tg"&&T.g.r!=null?`/SP, lệch KPI ${T.g.r>=1?"+":""}${fD((T.g.r-1)*100,1)}%`:""}.`,
+    const f={dt:v=>v/1e6,sl:v=>v,bk:v=>v.r*100,tg:v=>v.tb,ln:v=>v.ln/1e6}[k],dec=k==="bk"||k==="tg"?1:0;
+    const vals=RL.map(x=>{const v=bcSum(k,U,x.A);return v==null?null:+f(v).toFixed(dec)});
+    const oks=L.filter(o=>o.g.ok!=null),H=L.filter(o=>sv(o)>-1e15),v1=o=>bcTx(k==="bk"?bcCumShow(k,o.c):bcShow(k,o.a)),kyN=k==="bk"&&!mm?"lũy kế":R.la;
+    const ins=[`${mm?R.a:`Lũy kế 1–${dl(D)}`}: ${bcTx(bcCumShow(k,T.c))}${(k==="dt"||k==="sl")&&T.g.r!=null?`, đạt ${fP(T.g.r)} target tháng (tiến độ ngày ${fP(T.g.td)})`:k==="bk"&&T.c?` (${fN(T.c.b)}/${fN(T.c.n)} đơn), target ${T.g.t}`:k==="tg"&&T.g.r!=null?`/SP, lệch KPI ${T.g.r>=1?"+":""}${fD((T.g.r-1)*100,1)}%`:""}.`,
       ...(H.length>1?[`${k==="tg"?"Nhanh":k==="bk"?"Cao":"Lớn"} nhất ${kyN}: ${H[0].x.name} (${v1(H[0])}); ${k==="tg"?"chậm":"thấp"} nhất: ${H[H.length-1].x.name} (${v1(H[H.length-1])}).`]:[]),
       ...(oks.length>1?[`${oks.filter(o=>o.g.ok).length}/${oks.length} tỉnh ${k==="dt"||k==="sl"?"kịp tiến độ target":"đạt"}.`]:[]),
       ...(k==="tg"&&T.c&&T.c.ck?[`SP chậm hơn KPI trên 20%: ${fP(T.c.ch/T.c.ck)}.`]:[]),
@@ -1128,14 +1129,14 @@ function buildDeck(){
     const unit={dt:"triệu đồng",sl:"SP",bk:"%",tg:"phút/SP",ln:"triệu đồng"}[k];
     slides.push({sec:`${sections[j+off]} – ${den}`,note:PP_NOTE[k],panels:[
       {x:18,y:97,w:924,h:208,label:`${n}.1 ${NM(k)} THEO TỈNH`,table:{fs:11,fill:1,cols:cols("Tỉnh"),rows}},
-      {x:18,y:327,w:619,h:178,label:`${n}.2 ${d7.length} NGÀY GẦN NHẤT (${unit})`,chart:{type:k==="dt"||k==="sl"?"bar":"line",val:1,labels:d7.map(dl),series:[{name:nm(k),values:vals,color:PAL.hdr}],dec}},
+      {x:18,y:327,w:619,h:178,label:`${n}.2 ${RL.length} ${dv} GẦN NHẤT (${unit})`,chart:{type:k==="dt"||k==="sl"?"bar":"line",val:1,labels:RL.map(x=>x.s),series:[{name:nm(k),values:vals,color:PAL.hdr}],dec}},
       {x:655,y:327,w:287,h:178,label:`${n}.3 CẦN NẮM`,bullets:ins}]});
-    if(k==="tg"){const A=bcTgG(U,i,D,D),B=bcTgG(U,i,P,P),C=bcTgG(U,i,1,D),gs=Object.keys(C).sort((x,y)=>C[y].n-C[x].n),t=v=>v?fD(v.tb,1):"–",tol=REAL_TG?REAL_TG.tol:.2;
-      if(gs.length)slides.push({sec:`${n}. NĂNG SUẤT THEO NHÓM HÀNG – ${den}`,note:"Thời gian thực hiện TB (phút/SP), giảm là tốt. Ô đỏ: lũy kế chậm hơn KPI quá 20%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 THỜI GIAN THỰC HIỆN THEO NHÓM HÀNG (phút/SP)`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:`Ngày ${dl(D)}`,w:85},{h:`Ngày ${pD}`,w:85},{h:"Tăng/giảm",w:110},{h:`Lũy kế 1–${dl(D)}`,w:100},{h:"KPI",w:75},{h:"Lệch KPI",w:85},{h:"SP lũy kế",w:85}],
-        rows:gs.map(g=>{const c=C[g],r=c.kpi?c.tb/c.kpi:null;return[nameC(g),cellT(t(A[g]),{b:true}),cellT(t(B[g])),cellT(bcTx(chg(A[g]&&A[g].tb,B[g]&&B[g].tb,{rev:true}))),cellT(t(c),{b:true}),cellT(c.kpi?fD(c.kpi,1):"–"),r==null?cellT("–"):okC(`${r>=1?"+":""}${fD((r-1)*100,1)}%`,r<=1+tol,{a:"right"}),cellT(fN(c.n))]})}}]})}
-    if(k==="ln"){const A=bcLnG(U,i,D,D),B=bcLnG(U,i,P,P),C=bcLnG(U,i,1,D),gs=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
-      if(gs.length)slides.push({sec:`${n}. LỢI NHUẬN THEO NHÓM HÀNG – ${den}`,note:"LN = DT tính LN − chi phí BDĐK. Ô đỏ: lỗ hoặc % LN dưới 15%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 LỢI NHUẬN THEO NHÓM HÀNG`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:`LN ngày ${dl(D)}`,w:90},{h:`LN ngày ${pD}`,w:90},{h:"Tăng/giảm",w:105},{h:`LN lũy kế 1–${dl(D)}`,w:100},{h:"% LN lũy kế",w:85},{h:"DT tính LN",w:85},{h:"Chi phí",w:85},{h:"SP",w:60}],
-        rows:gs.map(g=>{const a=A[g],b=B[g],c=C[g],[f,l]=g.split("|");return[nameC(`${l} (${f})`),cellT(a?fM(a.ln):"–",{b:true}),cellT(b?fM(b.ln):"–"),cellT(bcTx(chg(a&&a.ln,b&&b.ln))),cellT(fM(c.ln),{b:true}),okC(fP(c.p),c.ln>=0&&c.p>=.15,{a:"right"}),cellT(fM(c.dt)),cellT(fM(c.cp)),cellT(fN(c.sp))]})}}]})}
+    if(k==="tg"){const A=bcTgG(U,R.A),B=bcTgG(U,R.B),C=bcTgG(U,R.C),gs=Object.keys(C).sort((x,y)=>C[y].n-C[x].n),t=v=>v?fD(v.tb,1):"–",tol=REAL_TG?REAL_TG.tol:.2;
+      if(gs.length)slides.push({sec:`${n}. NĂNG SUẤT THEO NHÓM HÀNG – ${den}`,note:"Thời gian thực hiện TB (phút/SP), giảm là tốt. Ô đỏ: lũy kế chậm hơn KPI quá 20%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 THỜI GIAN THỰC HIỆN THEO NHÓM HÀNG (phút/SP)`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:R.a,w:85+wx},{h:R.b,w:85+wx},{h:"Tăng/giảm",w:110},...(mm?[]:[{h:`Lũy kế 1–${dl(D)}`,w:100}]),{h:"KPI",w:75},{h:"Lệch KPI",w:85},{h:"SP lũy kế",w:85}],
+        rows:gs.map(g=>{const c=C[g],r=c.kpi?c.tb/c.kpi:null;return[nameC(g),cellT(t(A[g]),{b:true}),cellT(t(B[g])),cellT(bcTx(chg(A[g]&&A[g].tb,B[g]&&B[g].tb,{rev:true}))),...(mm?[]:[cellT(t(c),{b:true})]),cellT(c.kpi?fD(c.kpi,1):"–"),r==null?cellT("–"):okC(`${r>=1?"+":""}${fD((r-1)*100,1)}%`,r<=1+tol,{a:"right"}),cellT(fN(c.n))]})}}]})}
+    if(k==="ln"){const A=bcLnG(U,R.A),B=bcLnG(U,R.B),C=bcLnG(U,R.C),gs=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
+      if(gs.length)slides.push({sec:`${n}. LỢI NHUẬN THEO NHÓM HÀNG – ${den}`,note:"LN = DT tính LN − chi phí BDĐK. Ô đỏ: lỗ hoặc % LN dưới 15%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 LỢI NHUẬN THEO NHÓM HÀNG`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:R.m==="d"?`LN ${R.la}`:R.a,w:90+wx/4},{h:R.m==="d"?`LN ${R.lb}`:R.b,w:90+wx/4},{h:"Tăng/giảm",w:105},...(mm?[]:[{h:`LN lũy kế 1–${dl(D)}`,w:100}]),{h:mm?"% LN":"% LN lũy kế",w:85},{h:"DT tính LN",w:85},{h:"Chi phí",w:85},{h:"SP",w:60}],
+        rows:gs.map(g=>{const a=A[g],b=B[g],c=C[g],[f,l]=g.split("|");return[nameC(`${l} (${f})`),cellT(a?fM(a.ln):"–",{b:true}),cellT(b?fM(b.ln):"–"),cellT(bcTx(chg(a&&a.ln,b&&b.ln))),...(mm?[]:[cellT(fM(c.ln),{b:true})]),okC(fP(c.p),c.ln>=0&&c.p>=.15,{a:"right"}),cellT(fM(c.dt)),cellT(fM(c.cp)),cellT(fN(c.sp))]})}}]})}
   });
   return slides;
 }
@@ -1167,10 +1168,10 @@ function htmlChart(c,W=580,H=160){
   return `<svg viewBox="0 0 ${W} ${H}" class="sl-ch">${g}</svg>`}
 function vPPT(){
   const deck=buildDeck(),ks=bcSel().k;
-  const chon=`Đang hiện các chỉ số chọn ở tab Báo cáo: <b>${ks.map(k=>BC_K.find(x=>x[0]===k)[1]).join(", ")}</b>. Đổi chỉ số hoặc ngày báo cáo ở tab đó, slide đổi theo.`;
+  const chon=`Đang hiện các chỉ số chọn ở tab Báo cáo: <b>${ks.map(k=>BC_K.find(x=>x[0]===k)[1]).join(", ")}</b>. Đổi chỉ số hoặc thời gian (ngày, tuần, tháng) ở tab đó, slide đổi theo.`;
   if(!deck.length)return `<div class="card"><h3>Bộ slide báo cáo</h3><div class="sub" style="margin:0">${chon}</div></div><p style="color:var(--muted)">Kỳ đang chọn chưa có số theo ngày nên chưa có slide.</p>`;
   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-   <div><h3>Bộ slide báo cáo ${esc(deck[0].title.replace(/^.*NGÀY/,"ngày"))}</h3><div class="sub" style="margin:0">${deck.length} slide · ${scopeName()}. ${chon}</div></div>
+   <div><h3>Bộ slide báo cáo ${esc(deck[0].per.toLowerCase())}</h3><div class="sub" style="margin:0">${deck.length} slide · ${scopeName()}. ${chon}</div></div>
    <button class="pri" type="button" data-act="ppt">Tải PowerPoint</button></div>
   <div class="deck">${deck.map((s,i)=>`<div class="slw"><div class="sls">${htmlSlide(s,i)}</div></div>`).join("")}</div>`;
 }
@@ -1227,7 +1228,7 @@ async function exportPPT(asBase64){
     sl.addText(String(idx+1),{x:I(915),y:I(512),w:I(30),h:I(18),fontFace:F,fontSize:9,color:PAL.muted,align:"right",margin:0,isTextBox:true});
   });
   if(asBase64)return pres.write({outputType:"base64"});
-  await pres.writeFile({fileName:`BDDK DNB - Bao cao ${deck[0].title.replace(/^.*NGÀY /,"").replace(/\//g,"-")}.pptx`});
+  await pres.writeFile({fileName:`BDDK DNB - Bao cao ${deck[0].per.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/Đ/g,"D").replace(/–/g," den ").replace(/\//g,"-").toLowerCase()}.pptx`});
   toast("Đã tạo file PowerPoint");
 }
 document.getElementById("view").addEventListener("click",e=>{if(e.target.closest("[data-act=ppt]"))exportPPT(false)});
@@ -1289,22 +1290,26 @@ function vVT(){
    Chọn 1–4 chỉ số (Doanh thu, Sản lượng, Bán kèm, Năng suất = thời gian thực hiện) và 1 ngày: kết quả riêng ngày đó, so với ngày liền trước (tăng/giảm),
    kèm lũy kế tháng đến ngày đó. Nguồn: REAL_DAY (DT, SL, bán kèm theo ngày hoàn tất), REAL_NS.dd (SP QĐ nhân viên theo ngày, từ T11/2026). */
 const BC_K=[["dt","Doanh thu"],["sl","Sản lượng"],["bk","Bán kèm"],["tg","Năng suất"],["ln","Lợi nhuận"]];  /* năng suất = thời gian thực hiện (người dùng chốt 22/12/2026), không đo theo SP quy đổi/đơn */
-function bcTg(us,i,d1,d2){if(!REAL_TG||!REAL_TG.dd||REAL_TG.year!==ST.year)return null;const s=[0,0,0,0,0,0,0];let h=false;for(let d=d1;d<=d2;d++)for(const u of us){const v=REAL_TG.dd[`${i}|${u.code}|${d}`];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}return h&&s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0],ck:s[4],ch:s[5],nh:s[6]}:null}
+function bcTg(us,S){if(!REAL_TG||!REAL_TG.dd||REAL_TG.year!==ST.year)return null;const s=[0,0,0,0,0,0,0];let h=false;for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++)for(const u of us){const v=REAL_TG.dd[`${i}|${u.code}|${d}`];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}return h&&s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0],ck:s[4],ch:s[5],nh:s[6]}:null}
 function bcDef(i,days){const x=i===CFG.cur&&ST.year===2026?dayMin(scopeUnits()):days[days.length-1];return days.includes(x)?x:days[days.length-1]}
 function bcMonth(){const m=ST.month;if(!isPer(m))return m;const ms=monthsOf(m).filter(i=>dayList(i).length);return ms.length?ms[ms.length-1]:null}
 function bcNsOk(i){return !!(REAL_NS&&REAL_NS.dd&&REAL_NS.year===ST.year&&REAL_NS.months.includes(i)&&Object.keys(REAL_NS.dd).some(k=>k.startsWith(`${ST.year}|${i}|`)))}
 /* lợi nhuận theo ngày (người dùng yêu cầu 23/12/2026): REAL_CP.dd["tháng|mã tỉnh|ngày"]=[chi phí, DT tính LN] theo mô hình chi phí BDĐK; LN = DT − CP, % LN = LN ÷ DT */
-function bcLn(us,i,d1,d2){if(d1<1||!REAL_CP||!REAL_CP.dd)return null;let c=0,t=0,h=false;for(const u of us)for(let d=d1;d<=d2;d++){const v=REAL_CP.dd[`${i}|${u.code}|${d}`];if(v){h=true;c+=v[0];t+=v[1]}}return h?{ln:t-c,cp:c,dt:t,p:t?(t-c)/t:null}:null}
-function bcVal(k,us,i,d){if(d<1)return null;if(k==="ln")return bcLn(us,i,d,d);
+function bcLn(us,S){if(!S.length||!REAL_CP||!REAL_CP.dd)return null;let c=0,t=0,h=false;for(const u of us)for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const v=REAL_CP.dd[`${i}|${u.code}|${d}`];if(v){h=true;c+=v[0];t+=v[1]}}return h?{ln:t-c,cp:c,dt:t,p:t?(t-c)/t:null}:null}
+function bcVal(k,us,i,d){if(d<1)return null;if(k==="ln")return bcLn(us,[[i,d,d]]);
   if(k==="dt"||k==="sl"){const v=daySD(us,i,d);if(!v)return null;return(k==="sl"?v.slice(0,6):v.slice(6)).reduce((a,b)=>a+b,0)}
   if(k==="bk"){const v=dayBK(us,i,d);return v&&v.n?{r:v.b/v.n,b:v.b,n:v.n,d:v.d}:null}
-  if(k==="tg")return bcTg(us,i,d,d);
+  if(k==="tg")return bcTg(us,[[i,d,d]]);
   if(k==="ns"){if(!bcNsOk(i))return null;let q=0,n=0,has=false;for(const u of us){const r=REAL_NS.d[`${ST.year}|${i}|${u.code}`],v=REAL_NS.dd[`${ST.year}|${i}|${u.code}`];if(!r||!v)continue;has=true;n+=r[1];q+=v[d-1]||0}return has&&n?{q,n,r:q/n}:null}
   return null}
-function bcCum(k,us,i,D){if(D<1)return null;if(k==="ln")return bcLn(us,i,1,D);
+/* 1 chỉ số trong khoảng S=[[tháng, từ ngày, đến ngày],...] (ngày / tuần / tháng) */
+function bcSum(k,us,S){if(!S.length)return null;if(k==="ln")return bcLn(us,S);if(k==="tg")return bcTg(us,S);
+  let t=0,h=false;const o={b:0,n:0,d:0};for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const v=bcVal(k,us,i,d);if(v==null)continue;h=true;if(k==="bk"){o.b+=v.b;o.n+=v.n;o.d+=v.d}else t+=v}
+  return!h?null:k==="bk"?(o.n?Object.assign(o,{r:o.b/o.n}):null):t}
+function bcCum(k,us,i,D){if(D<1)return null;if(k==="ln")return bcLn(us,[[i,1,D]]);
   if(k==="dt"||k==="sl"){let t=0,h=false;for(let d=1;d<=D;d++){const v=bcVal(k,us,i,d);if(v!=null){h=true;t+=v}}return h?t:null}
   if(k==="bk")return bkCum(us,i,D);
-  if(k==="tg")return bcTg(us,i,1,D);
+  if(k==="tg")return bcTg(us,[[i,1,D]]);
   if(k==="ns")return bcNsOk(i)?nsCum(us,i,Math.min(D,REAL_NS.den[i]||D),ST.year):null;
   return null}
 const bcPt=(a,b)=>chg(a==null?null:Math.round(a*1e4)/100,b==null?null:Math.round(b*1e4)/100,{abs:x=>fD(x,2)+" điểm %"});
@@ -1314,55 +1319,78 @@ function bcChg(k,a,b){if(k==="ln")return chg(a&&a.ln,b&&b.ln);if(k==="tg")return
 /* năng suất (thời gian thực hiện) theo nhóm hàng theo ngày (người dùng yêu cầu 23/12/2026): REAL_TG.ddg["tháng|kho|ngày"][nhóm]=[SP hợp lệ, Σ phút, SP có KPI, Σ KPI, ...]; ddng[mã NV]["tháng|ngày"][nhóm]=[4 số]; có 2 tháng gần nhất */
 function bcTgAdd(R,G){for(const g in G){const v=G[g],x=R[g]||(R[g]=[0,0,0,0]);for(let j=0;j<4;j++)x[j]+=v[j]}}
 function bcTgFin(R){const o={};for(const g in R){const s=R[g];if(s[0])o[g]={tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0]}}return o}
-function bcTgG(us,i,d1,d2){const R={};if(d1<1||!REAL_TG||!REAL_TG.ddg)return{};for(const u of us)for(let d=d1;d<=d2;d++){const G=REAL_TG.ddg[`${i}|${u.code}|${d}`];if(G)bcTgAdd(R,G)}return bcTgFin(R)}
-function bcTgGN(id,i,d1,d2){const R={},X=REAL_TG&&REAL_TG.ddng&&REAL_TG.ddng[id];if(d1<1||!X)return{};for(let d=d1;d<=d2;d++){const G=X[`${i}|${d}`];if(G)bcTgAdd(R,G)}return bcTgFin(R)}
+function bcTgG(us,S){const R={};if(!S.length||!REAL_TG||!REAL_TG.ddg)return{};for(const u of us)for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const G=REAL_TG.ddg[`${i}|${u.code}|${d}`];if(G)bcTgAdd(R,G)}return bcTgFin(R)}
+function bcTgGN(id,S){const R={},X=REAL_TG&&REAL_TG.ddng&&REAL_TG.ddng[id];if(!S.length||!X)return{};for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const G=X[`${i}|${d}`];if(G)bcTgAdd(R,G)}return bcTgFin(R)}
 function bcTgHas(i){return !!(REAL_TG&&REAL_TG.ddg&&Object.keys(REAL_TG.ddg).some(k=>k.startsWith(i+"|")))}
-function bcTgCells(a,b,c){const t=v=>v?fD(v.tb,1):"–",kp=v=>v&&v.kpi?fD(v.kpi,1):"–",dev=v=>v&&v.kpi?`${v.tb>=v.kpi?"+":""}${fD((v.tb/v.kpi-1)*100,1)}%`:"–";
-  return `<td><b>${t(a)}</b>${a?` <span class="code">${fN(a.n)} SP</span>`:""}</td><td>${t(b)}</td><td>${chg(a&&a.tb,b&&b.tb,{rev:true})}</td><td><b>${t(c)}</b></td><td>${kp(c)}</td><td>${c&&c.kpi?`<span style="color:${c.tb>c.kpi*(1+(REAL_TG.tol||.2))?"var(--bad)":"inherit"}">${dev(c)}</span>`:"–"}</td><td>${c?fN(c.n):"–"}</td>`}
-function bcTgHead(i,D,P,first){return `<tr><th class="l">${first}</th><th>Ngày ${D}/${i}</th><th>Ngày ${P>=1?P+"/"+i:"–"}</th><th>Tăng/giảm</th><th>Lũy kế 1–${D}</th><th>KPI</th><th>Lệch KPI</th><th>SP lũy kế</th></tr>`}
-function bcTgRows(A,B,C,cls=""){return Object.keys(C).sort((x,y)=>C[y].n-C[x].n).map(g=>`<tr class="${cls}"><td class="l">${esc(g)}</td>${bcTgCells(A[g],B[g],C[g])}</tr>`).join("")}
-function bcTgTab(us,i,D,P){const A=bcTgG(us,i,D,D),B=bcTgG(us,i,P,P),C=bcTgG(us,i,1,D);
-  return Object.keys(C).length?`<div class="tw"><table><thead>${bcTgHead(i,D,P,"Nhóm hàng")}</thead><tbody>${bcTgRows(A,B,C)}</tbody></table></div>`:`<p class="code">Chưa có thời gian thực hiện theo nhóm hàng cho tháng ${i}.</p>`}
-function bcTgNvTab(rs,i,D,P){let out="";const L=rs.map(r=>({r,C:bcTgGN(r.id,i,1,D)})).filter(o=>Object.keys(o.C).length);
+function bcTgCells(a,b,c,R){const t=v=>v?fD(v.tb,1):"–",kp=v=>v&&v.kpi?fD(v.kpi,1):"–",dev=v=>v&&v.kpi?`${v.tb>=v.kpi?"+":""}${fD((v.tb/v.kpi-1)*100,1)}%`:"–";
+  return `<td><b>${t(a)}</b>${a?` <span class="code">${fN(a.n)} SP</span>`:""}</td><td>${t(b)}</td><td>${chg(a&&a.tb,b&&b.tb,{rev:true})}</td>${R.m==="m"?"":`<td><b>${t(c)}</b></td>`}<td>${kp(c)}</td><td>${c&&c.kpi?`<span style="color:${c.tb>c.kpi*(1+(REAL_TG.tol||.2))?"var(--bad)":"inherit"}">${dev(c)}</span>`:"–"}</td><td>${c?fN(c.n):"–"}</td>`}
+function bcTgHead(R,first){return `<tr><th class="l">${first}</th><th>${R.a}</th><th>${R.b}</th><th>Tăng/giảm</th>${R.m==="m"?"":`<th>Lũy kế 1–${R.D}</th>`}<th>KPI</th><th>Lệch KPI</th><th>SP lũy kế</th></tr>`}
+function bcTgRows(A,B,C,R,cls=""){return Object.keys(C).sort((x,y)=>C[y].n-C[x].n).map(g=>`<tr class="${cls}"><td class="l">${esc(g)}</td>${bcTgCells(A[g],B[g],C[g],R)}</tr>`).join("")}
+function bcTgTab(us,R){const i=R.i,A=bcTgG(us,R.A),B=bcTgG(us,R.B),C=bcTgG(us,R.C);
+  return Object.keys(C).length?`<div class="tw"><table><thead>${bcTgHead(R,"Nhóm hàng")}</thead><tbody>${bcTgRows(A,B,C,R)}</tbody></table></div>`:`<p class="code">Chưa có thời gian thực hiện theo nhóm hàng cho tháng ${i}.</p>`}
+function bcTgNvTab(rs,R){let out="";const L=rs.map(r=>({r,C:bcTgGN(r.id,R.C)})).filter(o=>Object.keys(o.C).length);
   L.sort((a,b)=>Object.values(b.C).reduce((s,x)=>s+x.n,0)-Object.values(a.C).reduce((s,x)=>s+x.n,0));
-  for(const o of L){const A=bcTgGN(o.r.id,i,D,D),B=bcTgGN(o.r.id,i,P,P);const T=v=>{const s=[0,0,0,0];for(const g in v){const x=v[g];s[0]+=x.n;s[1]+=x.tb*x.n;if(x.kpi){s[2]+=x.n;s[3]+=x.kpi*x.n}}return s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0]}:null};
-    out+=`<tr class="reg"><td class="l"><b>${esc(o.r.ten)}</b> <span class="code">${esc(o.r.id)} · ${esc(o.r.cv)}</span></td>${bcTgCells(T(A),T(B),T(o.C))}</tr>`+bcTgRows(A,B,o.C,"tgk")}
-  return out?`<div class="tw" style="margin-top:6px"><table><thead>${bcTgHead(i,D,P,"Nhân viên / nhóm hàng")}</thead><tbody>${out}</tbody></table></div>`:""}
+  for(const o of L){const A=bcTgGN(o.r.id,R.A),B=bcTgGN(o.r.id,R.B);const T=v=>{const s=[0,0,0,0];for(const g in v){const x=v[g];s[0]+=x.n;s[1]+=x.tb*x.n;if(x.kpi){s[2]+=x.n;s[3]+=x.kpi*x.n}}return s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0]}:null};
+    out+=`<tr class="reg"><td class="l"><b>${esc(o.r.ten)}</b> <span class="code">${esc(o.r.id)} · ${esc(o.r.cv)}</span></td>${bcTgCells(T(A),T(B),T(o.C),R)}</tr>`+bcTgRows(A,B,o.C,R,"tgk")}
+  return out?`<div class="tw" style="margin-top:6px"><table><thead>${bcTgHead(R,"Nhân viên / nhóm hàng")}</thead><tbody>${out}</tbody></table></div>`:""}
 /* lợi nhuận theo nhóm hàng (người dùng yêu cầu 23/12/2026: LN, % LN tính trên nhóm hàng, không tính trên nhân viên): REAL_CP.ddp["tháng|mã tỉnh|ngày"]["phí|loại"]=[chi phí, DT, SP] */
-function bcLnG(us,i,d1,d2){const R={};if(d1<1||!REAL_CP||!REAL_CP.ddp)return R;for(const u of us)for(let d=d1;d<=d2;d++){const G=REAL_CP.ddp[`${i}|${u.code}|${d}`];if(!G)continue;for(const g in G){const x=R[g]||(R[g]=[0,0,0]);G[g].forEach((v,j)=>x[j]+=v)}}
+function bcLnG(us,S){const R={};if(!S.length||!REAL_CP||!REAL_CP.ddp)return R;for(const u of us)for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const G=REAL_CP.ddp[`${i}|${u.code}|${d}`];if(!G)continue;for(const g in G){const x=R[g]||(R[g]=[0,0,0]);G[g].forEach((v,j)=>x[j]+=v)}}
   const o={};for(const g in R){const[c,t,s]=R[g];o[g]={ln:t-c,cp:c,dt:t,sp:s,p:t?(t-c)/t:null}}return o}
-function bcLnTab(us,i,D,P){const A=bcLnG(us,i,D,D),B=bcLnG(us,i,P,P),C=bcLnG(us,i,1,D),ks=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
+function bcLnTab(us,R){const i=R.i,A=bcLnG(us,R.A),B=bcLnG(us,R.B),C=bcLnG(us,R.C),ks=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
   if(!ks.length)return `<p class="code">Chưa có lợi nhuận theo nhóm hàng cho tháng ${i} (có từ T11/2026).</p>`;
   const red=v=>v&&(v.ln<0||v.p<.15)?' style="color:var(--bad)"':"",nm=g=>{const[f,l]=g.split("|");return `${esc(l)} <span class="code">${esc(f)}</span>`};
-  const tr=ks.map(g=>{const a=A[g],b=B[g],c=C[g];return `<tr><td class="l">${nm(g)}</td><td${red(a)}><b>${a?fM(a.ln):"–"}</b> <span class="code">${a?fP(a.p):""}</span></td><td>${b?fM(b.ln)+` <span class="code">${fP(b.p)}</span>`:"–"}</td><td>${chg(a&&a.ln,b&&b.ln)}</td><td${red(c)}><b>${fM(c.ln)}</b></td><td${red(c)}><b>${fP(c.p)}</b></td><td>${fM(c.dt)}</td><td>${fM(c.cp)}</td><td>${fN(c.sp)}</td></tr>`}).join("");
-  return `<div class="tw"><table><thead><tr><th class="l">Nhóm hàng</th><th>LN ngày ${D}/${i}</th><th>LN ngày ${P>=1?P+"/"+i:"–"}</th><th>Tăng/giảm</th><th>LN lũy kế 1–${D}</th><th>% LN lũy kế</th><th>DT tính LN</th><th>Chi phí</th><th>SP</th></tr></thead><tbody>${tr}</tbody></table></div>`}
+  const tr=ks.map(g=>{const a=A[g],b=B[g],c=C[g];return `<tr><td class="l">${nm(g)}</td><td${red(a)}><b>${a?fM(a.ln):"–"}</b> <span class="code">${a?fP(a.p):""}</span></td><td>${b?fM(b.ln)+` <span class="code">${fP(b.p)}</span>`:"–"}</td><td>${chg(a&&a.ln,b&&b.ln)}</td>${R.m==="m"?"":`<td${red(c)}><b>${fM(c.ln)}</b></td>`}<td${red(c)}><b>${fP(c.p)}</b></td><td>${fM(c.dt)}</td><td>${fM(c.cp)}</td><td>${fN(c.sp)}</td></tr>`}).join("");
+  return `<div class="tw"><table><thead><tr><th class="l">Nhóm hàng</th><th>LN ${R.la}</th><th>LN ${R.lb}</th><th>Tăng/giảm</th>${R.m==="m"?"":`<th>LN lũy kế 1–${R.D}</th>`}<th>% LN lũy kế</th><th>DT tính LN</th><th>Chi phí</th><th>SP</th></tr></thead><tbody>${tr}</tbody></table></div>`}
 /* chi tiết nhân viên khi bấm kho (người dùng yêu cầu 22/12/2026): NVM.dd[id][tháng][ngày]=[đơn,SL,DT,bán kèm]; REAL_TG.ddn[id]["tháng|ngày"]=[SP hợp lệ, Σ phút, SP có KPI, Σ KPI]; có 2 tháng gần nhất */
-function bcNvVal(k,id,i,d1,d2){if(d1<1)return null;
-  if(k==="tg"){const X=REAL_TG&&REAL_TG.ddn&&REAL_TG.ddn[id];if(!X)return null;const s=[0,0,0,0];let h=false;for(let d=d1;d<=d2;d++){const v=X[`${i}|${d}`];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}return h&&s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0]}:null}
-  const X=NVM&&NVM.dd&&NVM.dd[id]&&NVM.dd[id][i];if(!X)return null;const s=[0,0,0,0];let h=false;for(let d=d1;d<=d2;d++){const v=X[d];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}
+function bcNvVal(k,id,S){if(!S.length)return null;
+  if(k==="tg"){const X=REAL_TG&&REAL_TG.ddn&&REAL_TG.ddn[id];if(!X)return null;const s=[0,0,0,0];let h=false;for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const v=X[`${i}|${d}`];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}return h&&s[0]?{tb:s[1]/s[0],kpi:s[2]?s[3]/s[2]:null,n:s[0]}:null}
+  const X=NVM&&NVM.dd&&NVM.dd[id];if(!X)return null;const s=[0,0,0,0];let h=false;for(const[i,d1,d2]of S)for(let d=d1;d<=d2;d++){const v=X[i]&&X[i][d];if(v){h=true;v.forEach((x,j)=>s[j]+=x)}}
   if(!h)return null;if(k==="dt")return s[2];if(k==="sl")return s[1];if(k==="bk")return s[0]?{r:s[3]/s[0],b:s[3],n:s[0]}:null;return null}
 function bcNvHas(i){return !!(NVM&&NVM.dd&&Object.values(NVM.dd).some(o=>o[i]))}
-function bcNvDet(code,tid,i,D,P,keys,span){const lnx=keys.includes("ln")?`<div style="margin:0 0 8px"><b>Lợi nhuận theo nhóm hàng · kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">LN = DT tính LN − chi phí; không tính theo nhân viên</span></div>${bcLnTab([{code}],i,D,P)}`:"";
+function bcNvDet(code,tid,R,keys,span){const i=R.i,D=R.D,mm=R.m==="m",lnx=keys.includes("ln")?`<div style="margin:0 0 8px"><b>Lợi nhuận theo nhóm hàng · kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">LN = DT tính LN − chi phí; không tính theo nhân viên</span></div>${bcLnTab([{code}],R)}`:"";
   keys=keys.filter(k=>k!=="ln");  /* lợi nhuận tính trên nhóm hàng, không trên nhân viên */
   if(!keys.length)return `<tr class="tgd" data-tp="${tid}" hidden><td colspan="${span}" style="padding:6px 6px 10px 30px;background:var(--bg);text-align:left">${lnx}</td></tr>`;const rs=NV.rows.filter(r=>r.kho===code);
   const wrap=x=>`<tr class="tgd" data-tp="${tid}" hidden><td colspan="${span}" style="padding:6px 6px 10px 30px;background:var(--bg);text-align:left">${x}</td></tr>`;
   if(!rs.length)return wrap(`<span class="code">Chưa có danh sách nhân viên cho kho này.</span>`);
   if(!bcNvHas(i))return wrap(`<span class="code">Chi tiết nhân viên theo ngày có ${NVM&&NVM.dd?[...new Set(Object.values(NVM.dd).flatMap(o=>Object.keys(o)))].sort((a,b)=>a-b).map(x=>"T"+x).join(", "):"–"}.</span>`);
-  const L=rs.map(r=>({r,v:keys.map(k=>[bcNvVal(k,r.id,i,D,D),bcNvVal(k,r.id,i,P,P),bcNvVal(k,r.id,i,1,D)])})).filter(o=>o.v.some(x=>x[0]!=null||x[1]!=null||x[2]!=null));
+  const L=rs.map(r=>({r,v:keys.map(k=>[bcNvVal(k,r.id,R.A),bcNvVal(k,r.id,R.B),bcNvVal(k,r.id,R.C)])})).filter(o=>o.v.some(x=>x[0]!=null||x[1]!=null||x[2]!=null));
   /* có chọn bán kèm: xếp theo tỷ lệ bán kèm lũy kế tháng từ cao đến thấp (người dùng yêu cầu 23/12/2026); không thì theo chỉ số đầu, ngày báo cáo */
   const jb=keys.indexOf("bk"),k0=jb>=0?"bk":keys[0],j0=jb>=0?jb:0,sv=o=>{const v=jb>=0?o.v[jb][2]:o.v[0][0];return v==null?-1e12:k0==="bk"?v.r*1e6+v.b:k0==="tg"?-v.tb:v};L.sort((a,b)=>sv(b)-sv(a));
   const cs=(k,v)=>k==="bk"?(v?`${fD(v.r*100,1)}% <span class="code">${fN(v.b)}/${fN(v.n)}</span>`:"–"):bcShow(k,v);
-  const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">ngày ${D}/${i} · xếp theo ${esc(BC_K.find(x=>x[0]===k0)[1].toLowerCase())} ${k0==="bk"?`lũy kế 1–${D}/${i}, cao đến thấp`:`ngày ${D}/${i}`} · ${L.length}/${rs.length} người có số trong tháng</span>`;
-  const th=`<tr><th class="l" rowspan="2">Nhân viên</th>${keys.map(k=>`<th colspan="4">${BC_K.find(x=>x[0]===k)[1]}</th>`).join("")}</tr><tr>${keys.map(()=>`<th>Ngày ${D}/${i}</th><th>Ngày ${P>=1?P+"/"+i:"–"}</th><th>Tăng/giảm</th><th>Lũy kế 1–${D}</th>`).join("")}</tr>`;
-  const tr=L.map(o=>`<tr${o.r.tt!=="Hoạt động"?' style="opacity:.6"':""}><td class="l"><b>${esc(o.r.ten)}</b> <span class="code">${esc(o.r.id)} · ${esc(o.r.cv)}${o.r.tt!=="Hoạt động"?" · "+esc(o.r.tt):""}</span></td>${keys.map((k,j)=>{const[a,b,c]=o.v[j];return `<td><b>${cs(k,a)}</b></td><td>${cs(k,b)}</td><td>${bcChg(k,a,b)}</td><td>${cs(k,c)}</td>`}).join("")}</tr>`).join("");
-  const tgx=keys.includes("tg")&&bcTgHas(i)?`<div style="margin-top:12px"><b>Năng suất theo nhóm hàng · kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">thời gian thực hiện, phút/SP</span></div>${bcTgTab([{code}],i,D,P)}<div style="margin-top:10px"><b>Năng suất theo nhóm hàng · từng nhân viên</b></div>${bcTgNvTab(rs,i,D,P)}`:"";
+  const head=`<b>Nhân viên kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">${R.la} · xếp theo ${esc(BC_K.find(x=>x[0]===k0)[1].toLowerCase())} ${k0==="bk"?`lũy kế 1–${D}/${i}, cao đến thấp`:R.la} · ${L.length}/${rs.length} người có số trong tháng</span>`;
+  const th=`<tr><th class="l" rowspan="2">Nhân viên</th>${keys.map(k=>`<th colspan="${mm?3:4}">${BC_K.find(x=>x[0]===k)[1]}</th>`).join("")}</tr><tr>${keys.map(()=>`<th>${R.a}</th><th>${R.b}</th><th>Tăng/giảm</th>${mm?"":`<th>Lũy kế 1–${D}</th>`}`).join("")}</tr>`;
+  const tr=L.map(o=>`<tr${o.r.tt!=="Hoạt động"?' style="opacity:.6"':""}><td class="l"><b>${esc(o.r.ten)}</b> <span class="code">${esc(o.r.id)} · ${esc(o.r.cv)}${o.r.tt!=="Hoạt động"?" · "+esc(o.r.tt):""}</span></td>${keys.map((k,j)=>{const[a,b,c]=o.v[j];return `<td><b>${cs(k,a)}</b></td><td>${cs(k,b)}</td><td>${bcChg(k,a,b)}</td>${mm?"":`<td>${cs(k,c)}</td>`}`}).join("")}</tr>`).join("");
+  const tgx=keys.includes("tg")&&bcTgHas(i)?`<div style="margin-top:12px"><b>Năng suất theo nhóm hàng · kho ${esc(BK_MAIN[code]||code)}</b> <span class="code">thời gian thực hiện, phút/SP</span></div>${bcTgTab([{code}],R)}<div style="margin-top:10px"><b>Năng suất theo nhóm hàng · từng nhân viên</b></div>${bcTgNvTab(rs,R)}`:"";
   return wrap(`${head}<div class="tw" style="margin-top:6px"><table><thead>${th}</thead><tbody>${tr||`<tr><td class="l" colspan="${1+4*keys.length}">Không có nhân viên nào có số trong tháng ${i}.</td></tr>`}</tbody></table></div>${tgx}${lnx?`<div style="margin-top:12px"></div>${lnx}`:""}`)}
 /* cùng kỳ tháng trước (người dùng yêu cầu 22/12/2026): lũy kế 1→D tháng này so 1→min(D, số ngày tháng trước) của tháng trước */
 function bcCumShow(k,c){if(c==null)return"–";if(k==="dt")return fM(c);if(k==="sl")return fN(c);if(k==="bk")return fD(c.r*100,2)+"%";if(k==="tg")return fD(c.tb,1)+" ph";if(k==="ns")return fD(c.tb,1);if(k==="ln")return `${fM(c.ln)} <span class="code">${fP(c.p)}</span>`;return"–"}
 function bcCumChg(k,a,b){if(k==="ln")return chg(a&&a.ln,b&&b.ln);if(k==="bk")return bcPt(a&&a.r,b&&b.r);if(k==="tg")return chg(a&&a.tb,b&&b.tb,{rev:true});if(k==="ns")return chg(a&&a.tb,b&&b.tb);return chg(a,b)}
 /* chỉ số và ngày đang chọn: dùng chung cho tab Báo cáo và Trình chiếu */
-function bcSel(){const BC=ST.bc=Object.assign({k:["dt","bk"],d:null},ST.bc||{});BC.k=[...new Set(BC.k.map(k=>k==="ns"?"tg":k))].filter(k=>BC_K.some(x=>x[0]===k));if(!BC.k.length)BC.k=["dt"];return BC}
-function bcDay(i,days){const d=ST.bc&&ST.bc.d;return d&&d.i===i&&days.includes(d.d)?d.d:bcDef(i,days)}
+function bcSel(){const BC=ST.bc=Object.assign({k:["dt","bk"],d:null},ST.bc||{});BC.k=[...new Set(BC.k.map(k=>k==="ns"?"tg":k))].filter(k=>BC_K.some(x=>x[0]===k));if(!BC.k.length)BC.k=["dt"];if(!BC_T.some(x=>x[0]===BC.m))BC.m="d";return BC}
+const BC_T=[["d","Ngày"],["w","Tuần"],["m","Tháng"]];
+/* khoảng báo cáo theo ngày / tuần (thứ 2–CN) / tháng (người dùng yêu cầu 25/12/2026), kết thúc ngày D tháng i.
+   A = khoảng đang xem, B = khoảng liền trước cùng số ngày (tuần: cùng thứ; tháng: cùng số ngày đầu tháng), C = lũy kế tháng 1→D.
+   B thiếu ngày có số thì để trống, không so (vd T10 của Đông Nam Bộ). P = ngày cuối trước khoảng A trong cùng tháng. */
+function bcSeg(a,b){const o=[];for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1)){if(d.getFullYear()!==ST.year){o.miss=1;continue}const m=d.getMonth()+1,x=d.getDate(),l=o[o.length-1];if(l&&l[0]===m)l[2]=x;else o.push([m,x,x])}return o}
+function bcMiss(S){let n=0;const u=scopeUnits();for(const[i,a,b]of S)for(let d=a;d<=b;d++)if(!daySD(u,i,d)&&!dayBK(u,i,d))n++;return n+(S.miss?1:0)}
+function bcRange(m,i,D){const Y=ST.year,R={m,i,D,C:[[i,1,D]]},f=(a,b)=>{const x=`${a.getDate()}/${a.getMonth()+1}`,y=`${b.getDate()}/${b.getMonth()+1}`;return x===y?x:a.getMonth()===b.getMonth()?`${a.getDate()}–${y}`:`${x}–${y}`};
+  if(m==="w"){const b=new Date(Y,i-1,D),a=new Date(Y,i-1,D-(b.getDay()+6)%7),a0=new Date(a),b0=new Date(b);a0.setDate(a0.getDate()-7);b0.setDate(b0.getDate()-7);
+    Object.assign(R,{A:bcSeg(a,b),B:bcSeg(a0,b0),s:f(a,b),P:a.getMonth()===i-1&&a.getFullYear()===Y?a.getDate()-1:0});R.a="Tuần "+R.s;R.b="Tuần "+f(a0,b0);R.t=`TUẦN ${R.s}/${Y}`}
+  else if(m==="m"){const n=new Date(Y,i,0).getDate(),q=i>1?Math.min(D,new Date(Y,i-1,0).getDate()):0,full=D===n;
+    Object.assign(R,{A:[[i,1,D]],B:q?[[i-1,1,q]]:[],s:"T"+i,P:0,a:full?`Tháng ${i}`:`Tháng ${i} (1–${D})`,b:q?(full&&q===new Date(Y,i-1,0).getDate()?`Tháng ${i-1}`:`Tháng ${i-1} (1–${q})`):"Tháng –",t:`THÁNG ${i}/${Y}${full?"":` (ĐẾN NGÀY ${D}/${i})`}`})}
+  else Object.assign(R,{A:[[i,D,D]],B:D>1?[[i,D-1,D-1]]:[],s:`${D}/${i}`,P:D-1,a:`Ngày ${D}/${i}`,b:`Ngày ${D>1?`${D-1}/${i}`:"–"}`,t:`NGÀY ${D}/${i}/${Y}`});
+  if(m!=="d"&&bcMiss(R.B)){R.B=[];R.nob=true}
+  const lo=x=>x[0].toLowerCase()+x.slice(1);R.la=lo(R.a);R.lb=lo(R.b);return R}
+/* các ngày kết thúc chọn được trong tháng i; tuần thuộc tháng có ngày chủ nhật, tuần đang chạy tính đến ngày có số */
+function bcOpts(m,i,days){if(m==="d")return days;const l=bcDef(i,days);if(m==="m")return[l];const o=days.filter(d=>d<=l&&new Date(ST.year,i-1,d).getDay()===0);if((i===CFG.cur||i===12||!o.length)&&!o.includes(l))o.push(l);return o}
+/* khoảng đang chọn, dùng chung cho tab Báo cáo và Trình chiếu */
+function bcPer(){const BC=bcSel(),i=bcMonth(),days=i&&REAL_DAY?dayList(i).map(x=>x.d):[];if(!days.length)return null;
+  const os=bcOpts(BC.m,i,days),c=BC.m==="w"?BC.w:BC.m==="d"?BC.d:null,D=c&&c.i===i&&os.includes(c.d)?c.d:BC.m==="d"?bcDef(i,days):os[os.length-1];return Object.assign(bcRange(BC.m,i,D),{days,os})}
+const bcMonths=()=>Array.from({length:12},(_,x)=>x+1).filter(x=>dayList(x).length);
+/* các khoảng gần nhất, mới nhất đứng đầu: 7 ngày, 6 tuần hoặc 6 tháng */
+function bcRecent(R){if(R.m==="d")return R.days.filter(d=>d<=R.D).slice(-7).reverse().map(d=>bcRange("d",R.i,d));
+  const o=[R];if(R.m==="m"){for(const x of bcMonths().filter(x=>x<R.i).reverse().slice(0,5))o.push(bcRange("m",x,bcDef(x,dayList(x).map(q=>q.d))));return o}
+  let e=new Date(ST.year,R.i-1,R.D);e.setDate(e.getDate()-(e.getDay()+6)%7-1);while(o.length<6&&e.getFullYear()===ST.year){const x=bcRange("w",e.getMonth()+1,e.getDate());if(bcMiss(x.A))break;o.push(x);e.setDate(e.getDate()-7)}return o}
 function vBC(){
   const BC=bcSel();
   const i=bcMonth(),u=scopeUnits();
@@ -1370,65 +1398,70 @@ function vBC(){
     <div><div class="lab" style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Chỉ số cần báo cáo</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${BC_K.map(([k,n])=>`<label class="bcChip${BC.k.includes(k)?" on":""}"><input type="checkbox" data-bc="k" value="${k}" ${BC.k.includes(k)?"checked":""}> ${n}</label>`).join("")}</div></div>`;
   if(!i||!REAL_DAY)return pick+`<label></label></div><p style="color:var(--muted)">Kỳ đang chọn chưa có số theo ngày.</p>`;
-  const days=dayList(i).map(x=>x.d);if(!days.length)return pick+`<label></label></div><p style="color:var(--muted)">Kỳ đang chọn chưa có số theo ngày.</p>`;const last=days[days.length-1];const D=bcDay(i,days);const thieu=i===CFG.cur&&ST.year===2026?uDays(u).filter(x=>x[1]<D):[];
-  const dl=d=>`${d}/${i}`,P=D-1;
-  const sel=`<div><div class="lab" style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Ngày báo cáo</div>
-      <div style="display:flex;gap:6px;align-items:center"><button type="button" data-bc="prev" ${D<=days[0]?"disabled":""} aria-label="Ngày trước">‹</button>
-      <select data-bc="d">${days.slice().reverse().map(d=>`<option value="${d}" ${d===D?"selected":""}>Ngày ${dl(d)}/${ST.year}</option>`).join("")}</select>
-      <button type="button" data-bc="next" ${D>=last?"disabled":""} aria-label="Ngày sau">›</button></div></div>
-    <div style="color:var(--muted);font-size:12px;max-width:420px">${isPer(ST.month)?`Kỳ đang chọn là ${esc(perLbl(ST.month))}: báo cáo theo ngày lấy tháng ${i}. `:""}So sánh: ngày ${dl(D)} với ngày ${P>=1?dl(P):"–"} (riêng từng ngày); lũy kế tính từ 1/${i} đến ngày báo cáo.</div></div>`;
+  const R=bcPer();if(!R)return pick+`<label></label></div><p style="color:var(--muted)">Kỳ đang chọn chưa có số theo ngày.</p>`;
+  const {D,P,os}=R,mm=R.m==="m",dl=d=>`${d}/${i}`,ms=bcMonths(),pos=mm?ms.indexOf(i):os.indexOf(D),len=mm?ms.length:os.length,lb=x=>`<div class="lab" style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">${x}</div>`;
+  const thieu=i===CFG.cur&&ST.year===2026?uDays(u).filter(x=>x[1]<D):[],mA=R.m==="w"?bcMiss(R.A):0;
+  const ops=mm?ms.slice().reverse().map(x=>`<option value="${x}" ${x===i?"selected":""}>Tháng ${x}/${ST.year}</option>`):os.slice().reverse().map(d=>`<option value="${d}" ${d===D?"selected":""}>${R.m==="w"?bcRange("w",i,d).a:"Ngày "+dl(d)}/${ST.year}</option>`);
+  const sel=`<div>${lb("Thời gian báo cáo")}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${BC_T.map(([k,n])=>`<label class="bcChip${R.m===k?" on":""}"><input type="radio" name="bcm" data-bc="m" value="${k}" ${R.m===k?"checked":""}> ${n}</label>`).join("")}
+      <span style="display:flex;gap:6px;align-items:center"><button type="button" data-bc="prev" ${pos<=0?"disabled":""} aria-label="Lùi">‹</button>
+      <select data-bc="d" aria-label="Chọn ${mm?"tháng":R.m==="w"?"tuần":"ngày"}">${ops.join("")}</select>
+      <button type="button" data-bc="next" ${pos>=len-1?"disabled":""} aria-label="Tiến">›</button></span></div></div>
+    <div style="color:var(--muted);font-size:12px;max-width:420px">${isPer(ST.month)?`Kỳ đang chọn là ${esc(perLbl(ST.month))}: báo cáo lấy tháng ${i}. `:""}${R.m==="d"?`So sánh: ngày ${dl(D)} với ngày ${P>=1?dl(P):"–"} (riêng từng ngày); lũy kế tính từ 1/${i} đến ngày báo cáo.`:R.m==="w"?`So sánh: ${R.la} với ${R.lb} (cùng các thứ trong tuần, tuần từ thứ 2 đến chủ nhật); lũy kế tính từ 1/${i} đến ${dl(D)}.`:`So sánh: ${R.la} với ${R.lb}, cùng số ngày đầu tháng.`}${R.nob?` Khoảng trước chưa đủ số nên không so sánh.`:""}${mA?` Tuần này có ${mA} ngày chưa có số.`:""}</div></div>`;
   const so=new Date(ST.year,i,0).getDate();const pm=i>1?i-1:null,Dp=pm?Math.min(D,new Date(ST.year,pm,0).getDate()):0;
   /* thẻ KPI */
-  const cards=BC.k.map(k=>{const n=BC_K.find(x=>x[0]===k)[1],a=bcVal(k,u,i,D),b=bcVal(k,u,i,P),c=bcCum(k,u,i,D),cp=bcCum(k,u,i,P);
+  const sl=x=>P>=1?` · so lũy kế đến ${dl(P)} ${x}`:"";
+  const cards=BC.k.map(k=>{const n=BC_K.find(x=>x[0]===k)[1],a=bcSum(k,u,R.A),b=bcSum(k,u,R.B),c=bcCum(k,u,i,D),cp=bcCum(k,u,i,P);
     let val=bcShow(k,a),unit="",sub="",lk="",ok=null;
     if(k==="dt"||k==="sl"){const tg=k==="dt"?dtSum(u,i)[0]:sum(u,i,"SL")[0];unit=k==="sl"?"SP":"";
       lk=`Lũy kế 1–${D}/${i}: <b>${k==="dt"?fM(c):fN(c)}</b>${tg?` · ${fP(c/tg)} target tháng (tiến độ ngày ${fP(D/so)})`:""}`;if(tg&&c!=null)ok=c/tg>=D/so}
-    if(k==="bk"){const t=bkT(i,u);unit=a?`<small>${fN(a.b)}/${fN(a.n)} đơn</small>`:"";lk=`Lũy kế 1–${D}/${i}: <b>${c?fD(c.r*100,2)+"%":"–"}</b> (${c?fN(c.b)+"/"+fN(c.n)+" đơn":"–"}) · target ${fP(t)} · so lũy kế đến ${P>=1?dl(P):"–"} ${bcPt(c&&c.r,cp&&cp.r)}`;if(c)ok=c.r>=t}
+    if(k==="bk"){const t=bkT(i,u);unit=a?`<small>${fN(a.b)}/${fN(a.n)} đơn</small>`:"";lk=`Lũy kế 1–${D}/${i}: <b>${c?fD(c.r*100,2)+"%":"–"}</b> (${c?fN(c.b)+"/"+fN(c.n)+" đơn":"–"}) · target ${fP(t)}${sl(bcPt(c&&c.r,cp&&cp.r))}`;if(c)ok=c.r>=t}
     if(k==="ns"){const t=REAL_NS&&REAL_NS.target[i];unit=a?`<small>SP QĐ/NV · tổng ${fD(a.q,0)} SP QĐ, ${fN(a.n)} NV</small>`:"";lk=c?`Lũy kế: dự kiến tháng <b>${fD(c.tb,1)}</b>/NV · target ${fN(t)} · so lũy kế đến ${dl(P)} ${chg(c.tb,cp&&cp.tb)}`:(bcNsOk(i)?"–":`Tháng ${i} chưa có năng suất theo ngày (có từ T11/2026).`);if(c&&t)ok=c.tb>=+t}
     if(k==="tg"){const tol=REAL_TG?REAL_TG.tol:.2;val=a?fD(a.tb,1):"–";unit=a?`<small>phút/SP · KPI ${fD(a.kpi,1)} · ${fN(a.n)} SP hợp lệ</small>`:"";
-      lk=c?`Lũy kế 1–${D}/${i}: <b>${fD(c.tb,1)}</b> phút/SP · KPI ${fD(c.kpi,1)}${c.kpi?` (${c.tb>=c.kpi?"+":""}${fD((c.tb/c.kpi-1)*100,1)}%)`:""} · SP chậm hơn KPI >20%: ${fP(c.ck?c.ch/c.ck:null)} · so lũy kế đến ${dl(P)} ${chg(c.tb,cp&&cp.tb,{rev:true})}`:"Chưa có số thời gian thực hiện theo ngày.";if(c&&c.kpi)ok=c.tb<=c.kpi*(1+tol)}
+      lk=c?`Lũy kế 1–${D}/${i}: <b>${fD(c.tb,1)}</b> phút/SP · KPI ${fD(c.kpi,1)}${c.kpi?` (${c.tb>=c.kpi?"+":""}${fD((c.tb/c.kpi-1)*100,1)}%)`:""} · SP chậm hơn KPI >20%: ${fP(c.ck?c.ch/c.ck:null)}${sl(chg(c.tb,cp&&cp.tb,{rev:true}))}`:"Chưa có số thời gian thực hiện theo ngày.";if(c&&c.kpi)ok=c.tb<=c.kpi*(1+tol)}
     if(k==="ln"){val=a?fM(a.ln):"–";unit=a?`<small>% LN ${fP(a.p)} · DT ${fM(a.dt)} · CP ${fM(a.cp)}</small>`:"";
-      lk=c?`Lũy kế 1–${D}/${i}: <b>${fM(c.ln)}</b> · % LN <b>${fP(c.p)}</b> · so lũy kế đến ${dl(P)} ${chg(c.ln,cp&&cp.ln)}`:"Chưa có chi phí theo ngày.";if(c)ok=c.ln>=0&&c.p>=.15}
-    const ck=pm?bcCum(k,u,pm,Dp):null;lk+=`</div><div class="tg">Cùng kỳ T${pm||"–"}${pm?` (1–${Dp}/${pm})`:""}: ${bcCumShow(k,ck)} · lũy kế T${i} ${bcCumChg(k,c,ck)}`;
-    return `<div class="card kpi ${ok===true?"s-ok":ok===false?"s-bad":""}"><div class="lab">${n} · ngày ${dl(D)}</div><div class="val">${val} ${k==="bk"||k==="ns"||k==="tg"||k==="ln"?unit:`<small>${unit}</small>`}</div>
-      <div class="tg">Ngày ${P>=1?dl(P):"–"}: ${bcShow(k,b)} · ${bcChg(k,a,b)}</div><div class="tg">${lk}</div></div>`}).join("");
+      lk=c?`Lũy kế 1–${D}/${i}: <b>${fM(c.ln)}</b> · % LN <b>${fP(c.p)}</b>${sl(chg(c.ln,cp&&cp.ln))}`:"Chưa có chi phí theo ngày.";if(c)ok=c.ln>=0&&c.p>=.15}
+    const ck=pm?bcCum(k,u,pm,Dp):null;if(!mm)lk+=`</div><div class="tg">Cùng kỳ T${pm||"–"}${pm?` (1–${Dp}/${pm})`:""}: ${bcCumShow(k,ck)} · lũy kế T${i} ${bcCumChg(k,c,ck)}`;
+    return `<div class="card kpi ${ok===true?"s-ok":ok===false?"s-bad":""}"><div class="lab">${n} · ${R.la}</div><div class="val">${val} ${k==="bk"||k==="ns"||k==="tg"||k==="ln"?unit:`<small>${unit}</small>`}</div>
+      <div class="tg">${R.b}: ${bcShow(k,b)} · ${bcChg(k,a,b)}</div><div class="tg">${lk}</div></div>`}).join("");
   /* bảng theo vùng / tỉnh */
   const head=BC.k.map(k=>`<th colspan="3">${BC_K.find(x=>x[0]===k)[1]}${k==="bk"?" (tỷ lệ)":k==="ns"?" (SP QĐ/NV)":k==="tg"?" (phút/SP)":k==="ln"?" (% LN)":""}</th>`).join("");
-  const head2=BC.k.map(()=>`<th>Ngày ${dl(D)}</th><th>Ngày ${P>=1?dl(P):"–"}</th><th>Tăng/giảm</th>`).join("");
-  const line=(name,code,us,cls,attr="")=>`<tr class="${cls}" ${attr}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${BC.k.map(k=>{const a=bcVal(k,us,i,D),b=bcVal(k,us,i,P);
+  const head2=BC.k.map(()=>`<th>${R.a}</th><th>${R.b}</th><th>Tăng/giảm</th>`).join("");
+  const line=(name,code,us,cls,attr="")=>`<tr class="${cls}" ${attr}><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${BC.k.map(k=>{const a=bcSum(k,us,R.A),b=bcSum(k,us,R.B);
       return `<td><b>${bcShow(k,a)}</b>${k==="bk"&&a?`<div class="code">${fN(a.b)}/${fN(a.n)}</div>`:""}</td><td>${bcShow(k,b)}</td><td>${bcChg(k,a,b)}</td>`}).join("")}</tr>`;
   /* kho xếp từ tốt đến kém trong từng vùng (người dùng yêu cầu 23/12/2026): có chọn bán kèm → tỷ lệ bán kèm lũy kế tháng; không thì chỉ số đầu của ngày báo cáo (năng suất: ít phút hơn đứng trước) */
-  const kS=BC.k.includes("bk")?"bk":BC.k[0],rO=[...new Set(u.map(x=>x.region))],kv=x=>{const v=kS==="bk"?bcCum("bk",[x],i,D):bcVal(kS,[x],i,D);return v==null?-1e15:kS==="bk"?v.r*1e6+v.b:kS==="tg"?-v.tb:kS==="ns"?v.tb:kS==="ln"?v.ln:v};
+  const kS=BC.k.includes("bk")?"bk":BC.k[0],rO=[...new Set(u.map(x=>x.region))],kv=x=>{const v=kS==="bk"?bcCum("bk",[x],i,D):bcSum(kS,[x],R.A);return v==null?-1e15:kS==="bk"?v.r*1e6+v.b:kS==="tg"?-v.tb:kS==="ns"?v.tb:kS==="ln"?v.ln:v};
   const uS=[...u].sort((a,b)=>rO.indexOf(a.region)-rO.indexOf(b.region)||kv(b)-kv(a));
   let rows="",lastReg="";if(ST.unit==="ALL")rows+=line(scopeName(),"",u,"tot");
   for(const x of uS){if(x.region!==lastReg&&ST.unit==="ALL"&&multiReg()){rows+=line(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lastReg=x.region}
-    rows+=line(`${x.name} · Kho ${BK_MAIN[x.code]||x.name}`,x.code,[x],"",`data-tg="bcn${x.code}" title="Bấm để xem từng nhân viên"`)+bcNvDet(x.code,"bcn"+x.code,i,D,P,BC.k,1+3*BC.k.length)}
+    rows+=line(`${x.name} · Kho ${BK_MAIN[x.code]||x.name}`,x.code,[x],"",`data-tg="bcn${x.code}" title="Bấm để xem từng nhân viên"`)+bcNvDet(x.code,"bcn"+x.code,R,BC.k,1+3*BC.k.length)}
   const lineCK=(name,code,us,cls)=>`<tr class="${cls}"><td class="l">${esc(name)} ${code?`<span class="code">${code}</span>`:""}</td>${BC.k.map(k=>{const a=bcCum(k,us,i,D),b=pm?bcCum(k,us,pm,Dp):null;
       return `<td><b>${bcCumShow(k,a)}</b></td><td>${bcCumShow(k,b)}</td><td>${bcCumChg(k,a,b)}</td>`}).join("")}</tr>`;
   let rowsCK="",lr2="";if(ST.unit==="ALL")rowsCK+=lineCK(scopeName(),"",u,"tot");
   for(const x of uS){if(x.region!==lr2&&ST.unit==="ALL"&&multiReg()){rowsCK+=lineCK(REGIONS[x.region],"",UNITS.filter(z=>z.region===x.region),"reg");lr2=x.region}
     rowsCK+=lineCK(`${x.name} · Kho ${BK_MAIN[x.code]||x.name}`,x.code,[x],"")}
-  /* 7 ngày gần nhất của phạm vi */
-  const d7=days.filter(d=>d<=D).slice(-7).reverse();
-  const r7=d7.map(d=>`<tr><td class="l">${d===D?"<b>":""}Ngày ${dl(d)}${d===D?"</b>":""}</td>${BC.k.map(k=>{const a=bcVal(k,u,i,d),b=bcVal(k,u,i,d-1);return `<td>${bcShow(k,a)}${k==="bk"&&a?` <span class="code">${fN(a.b)}/${fN(a.n)}</span>`:""}</td><td>${bcChg(k,a,b)}</td>`}).join("")}</tr>`).join("");
+  /* các ngày / tuần / tháng gần nhất của phạm vi */
+  const RL=bcRecent(R),dv=mm?"tháng":R.m==="w"?"tuần":"ngày";
+  const r7=RL.map((x,j)=>`<tr><td class="l">${j?"":"<b>"}${x.a}${j?"":"</b>"}</td>${BC.k.map(k=>{const a=bcSum(k,u,x.A),b=bcSum(k,u,x.B);return `<td>${bcShow(k,a)}${k==="bk"&&a?` <span class="code">${fN(a.b)}/${fN(a.n)}</span>`:""}</td><td>${bcChg(k,a,b)}</td>`}).join("")}</tr>`).join("");
   return `${pick}${sel}${thieu.length?`<p class="notice">Ngày ${dl(D)}: ${thieu.map(x=>REGIONS[x[0]]).join(", ")} chưa có số (mới đến ${thieu[0][1]}/${i}); số tổng ngày này chỉ gồm các vùng đã cập nhật.</p>`:""}
-  <div class="sec">KẾT QUẢ NGÀY ${dl(D)}/${ST.year} · ${esc(scopeName())}</div>
+  <div class="sec">KẾT QUẢ ${R.t} · ${esc(scopeName())}</div>
   <div class="grid kpis">${cards}</div>
-  <div class="sec">THEO VÙNG / TỈNH <small>riêng ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} · kho xếp theo ${esc(BC_K.find(x=>x[0]===kS)[1].toLowerCase())} ${kS==="bk"?`lũy kế 1–${dl(D)}`:`ngày ${dl(D)}`}, tốt nhất đứng đầu · bấm vào kho để xem từng nhân viên</small></div>
+  <div class="sec">THEO VÙNG / TỈNH <small>${R.m==="d"?"riêng ":""}${R.la} so với ${R.lb} · kho xếp theo ${esc(BC_K.find(x=>x[0]===kS)[1].toLowerCase())} ${kS==="bk"?`lũy kế 1–${dl(D)}`:R.la}, tốt nhất đứng đầu · bấm vào kho để xem từng nhân viên</small></div>
   <div class="tw"><table><thead><tr><th class="l" rowspan="2">Phạm vi</th>${head}</tr><tr>${head2}</tr></thead><tbody>${rows}</tbody></table></div>
-  ${BC.k.includes("tg")?`<div class="sec">NĂNG SUẤT THEO NHÓM HÀNG · ${esc(scopeName())} <small>thời gian thực hiện (phút/SP) ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} và lũy kế 1–${D}/${i} so KPI</small></div>${bcTgTab(u,i,D,P)}`:""}
-  ${BC.k.includes("ln")?`<div class="sec">LỢI NHUẬN THEO NHÓM HÀNG · ${esc(scopeName())} <small>LN = DT tính LN − chi phí BDĐK; ngày ${dl(D)} so với ngày ${P>=1?dl(P):"–"} và lũy kế 1–${D}/${i}; đỏ khi lỗ hoặc % LN dưới 15%</small></div>${bcLnTab(u,i,D,P)}`:""}
-  <div class="sec">LŨY KẾ SO CÙNG KỲ THÁNG TRƯỚC <small>${pm?`1–${D}/${i} so với 1–${Dp}/${pm}`:"tháng trước chưa có số theo ngày"}</small></div>
+  ${BC.k.includes("tg")?`<div class="sec">NĂNG SUẤT THEO NHÓM HÀNG · ${esc(scopeName())} <small>thời gian thực hiện (phút/SP) ${R.la} so với ${R.lb}${mm?"":` và lũy kế 1–${D}/${i}`} so KPI</small></div>${bcTgTab(u,R)}`:""}
+  ${BC.k.includes("ln")?`<div class="sec">LỢI NHUẬN THEO NHÓM HÀNG · ${esc(scopeName())} <small>LN = DT tính LN − chi phí BDĐK; ${R.la} so với ${R.lb}${mm?"":` và lũy kế 1–${D}/${i}`}; đỏ khi lỗ hoặc % LN dưới 15%</small></div>${bcLnTab(u,R)}`:""}
+  ${mm?"":`<div class="sec">LŨY KẾ SO CÙNG KỲ THÁNG TRƯỚC <small>${pm?`1–${D}/${i} so với 1–${Dp}/${pm}`:"tháng trước chưa có số theo ngày"}</small></div>
   <div class="tw"><table><thead><tr><th class="l" rowspan="2">Phạm vi</th>${BC.k.map(k=>`<th colspan="3">${BC_K.find(x=>x[0]===k)[1]}${k==="bk"?" (tỷ lệ)":k==="tg"?" (phút/SP)":""}</th>`).join("")}</tr>
-  <tr>${BC.k.map(()=>`<th>T${i} (1–${D})</th><th>T${pm||"–"} (1–${Dp||"–"})</th><th>Tăng/giảm</th>`).join("")}</tr></thead><tbody>${rowsCK}</tbody></table></div>
-  <div class="sec">7 NGÀY GẦN NHẤT · ${esc(scopeName())} <small>mỗi ngày so với ngày liền trước</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Ngày</th>${BC.k.map(k=>`<th>${BC_K.find(x=>x[0]===k)[1]}</th><th>so ngày trước</th>`).join("")}</tr></thead><tbody>${r7}</tbody></table></div>
-  <p style="color:var(--muted);font-size:12px">Ngày = ngày hoàn tất giao hàng. Cùng kỳ tháng trước: lũy kế từ ngày 1 đến ngày báo cáo của tháng này so với cùng số ngày đầu tháng trước (tháng trước ngắn hơn thì lấy đến hết tháng). Doanh thu, sản lượng: cùng quy tắc số tháng (báo cáo doanh thu hằng ngày). Bán kèm: đơn bán kèm / tổng đơn thợ BDĐK trong ngày; tăng/giảm tính bằng điểm %. Năng suất = thời gian thực hiện: TB phút/SP của đơn hợp lệ 5–240 phút (nhân viên DV BDĐK kho đại diện), giảm là tốt; thẻ xanh khi lũy kế không chậm hơn KPI quá 20%. Ngày đang chạy (${denTxt(scopeUnits())}) có thể chưa đủ đơn cuối ngày. Thẻ xanh/đỏ: lũy kế đạt/chưa đạt (doanh thu, sản lượng so tiến độ ngày). Dùng nút 📷 Chụp vùng để chụp báo cáo.</p>`}
+  <tr>${BC.k.map(()=>`<th>T${i} (1–${D})</th><th>T${pm||"–"} (1–${Dp||"–"})</th><th>Tăng/giảm</th>`).join("")}</tr></thead><tbody>${rowsCK}</tbody></table></div>`}
+  <div class="sec">${R.m==="d"?7:RL.length} ${dv.toUpperCase()} GẦN NHẤT · ${esc(scopeName())} <small>${R.m==="d"?"mỗi ngày so với ngày liền trước":`mỗi ${dv} so với ${dv} liền trước, cùng số ngày`}</small></div>
+  <div class="tw"><table><thead><tr><th class="l">${dv[0].toUpperCase()+dv.slice(1)}</th>${BC.k.map(k=>`<th>${BC_K.find(x=>x[0]===k)[1]}</th><th>so ${dv} trước</th>`).join("")}</tr></thead><tbody>${r7}</tbody></table></div>
+  <p style="color:var(--muted);font-size:12px">Ngày = ngày hoàn tất giao hàng. Tuần tính từ thứ 2 đến chủ nhật, xếp vào tháng có ngày chủ nhật; tuần, tháng đang chạy so với cùng số ngày của tuần, tháng trước. Cùng kỳ tháng trước: lũy kế từ ngày 1 đến ngày báo cáo của tháng này so với cùng số ngày đầu tháng trước (tháng trước ngắn hơn thì lấy đến hết tháng). Doanh thu, sản lượng: cùng quy tắc số tháng (báo cáo doanh thu hằng ngày). Bán kèm: đơn bán kèm / tổng đơn thợ BDĐK trong ngày; tăng/giảm tính bằng điểm %. Năng suất = thời gian thực hiện: TB phút/SP của đơn hợp lệ 5–240 phút (nhân viên DV BDĐK kho đại diện), giảm là tốt; thẻ xanh khi lũy kế không chậm hơn KPI quá 20%. Ngày đang chạy (${denTxt(scopeUnits())}) có thể chưa đủ đơn cuối ngày. Thẻ xanh/đỏ: lũy kế đạt/chưa đạt (doanh thu, sản lượng so tiến độ ngày). Dùng nút 📷 Chụp vùng để chụp báo cáo.</p>`}
 $("#view").addEventListener("change",e=>{const el=e.target.closest("[data-bc]");if(!el)return;const BC=ST.bc;
   if(el.dataset.bc==="k"){const s=new Set(BC.k);el.checked?s.add(el.value):s.delete(el.value);BC.k=BC_K.map(x=>x[0]).filter(k=>s.has(k));if(!BC.k.length)BC.k=[el.value]}
-  if(el.dataset.bc==="d")BC.d={i:bcMonth(),d:+el.value};render()});
-$("#view").addEventListener("click",e=>{const el=e.target.closest("button[data-bc]");if(!el)return;const i=bcMonth(),days=dayList(i).map(x=>x.d),cur=ST.bc.d&&ST.bc.d.i===i&&days.includes(ST.bc.d.d)?ST.bc.d.d:bcDef(i,days);
-  const j=days.indexOf(cur)+(el.dataset.bc==="next"?1:-1);if(j>=0&&j<days.length){ST.bc.d={i,d:days[j]};render()}});
+  if(el.dataset.bc==="m")BC.m=el.value;
+  if(el.dataset.bc==="d"){if(BC.m==="m")ST.month=+el.value;else BC[BC.m]={i:bcMonth(),d:+el.value}}render()});
+$("#view").addEventListener("click",e=>{const el=e.target.closest("button[data-bc]");if(!el)return;const R=bcPer();if(!R)return;const st=el.dataset.bc==="next"?1:-1;
+  if(R.m==="m"){const ms=bcMonths(),x=ms[ms.indexOf(R.i)+st];if(x)ST.month=x}else{const x=R.os[R.os.indexOf(R.D)+st];if(x)ST.bc[R.m]={i:R.i,d:x}}render()});
 /* câu nguồn: ghi ngày riêng khi các vùng khác ngày số liệu */
 (function srcDen(){const t=denTxt(UNITS);SD_SOURCE=SD_SOURCE.replace(/(\(T\d+ đến )\d+\/\d+\)/,(x,q)=>q+t+")");const e=$("#sampleNote");if(e)e.innerHTML=e.innerHTML.replace(/(doanh thu T\d+–T\d+\/\d+ \(T\d+ đến )\d+\/\d+\)/,(x,q)=>q+t+")")})(); /* srcDen() */
 const VIEWS={tong:vTong,cl:vCL,sl:vSL,dv:vDV,cp:vCP,dt:vDT,bk:vBK,bc:vBC,nv:vNV,vt:vVT,tinh:vTinh,hd:vHD,ppt:vPPT,data:vData};
