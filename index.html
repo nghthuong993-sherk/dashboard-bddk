@@ -277,6 +277,7 @@ function nsGet(units,m){if(!REAL_NS)return null;let y=ST.year;if(isPer(m)&&Strin
     q+=qi;n+=ni;if(ni){t+=REAL_NS.target[i]*ni;c++}}
   if(!has)return null;return{qd:q,n:n/Math.max(c,1),tb:n?q/n:null,target:n?t/n:null,qa,months:c,dnb}}
 let SD_SOURCE="SL, DT: Báo cáo doanh thu hằng ngày T1–T12/2026 (T12 đến 27/12). T1–T6/2026 tính từ data thô TMS (12 file xuất 06/12/2026, gồm cả kho cũ đã OFF: BHSC CE, Thợ ĐMX trong tỉnh). Vùng Đông Nam Bộ (Đồng Nai, Bình Phước, Tây Ninh, Long An) có số T1–T6, T10–T12/2026 (thiếu T7–T9; T10, T11 từ file TMS riêng của 4 tỉnh); target 2026 chỉ có T12: DT vùng 3.461 tr chia cho 4 kho và 6 nhóm theo tỷ trọng DT thực tế T12, SL target = DT ÷ đơn giá chuẩn (VS ML gói 100.000đ, thay lõi gói 60.000đ, VS ML có phí 154.600đ, lõi lọc có phí 130.000đ, VS máy giặt 379.629đ, VS khác 300.000đ). Năm 2027: target theo file “SL-DT-CP-LNTT BDĐK 2027 cập nhật 960K” (4 kho × 12 tháng × 6 nhóm; chưa gồm Gói và TLLN siêu thị).";
+const LN_TGT=.22;  /* target %LNTT (người dùng chốt 28/12/2026: ≥ 22%, trước đó 15%), dùng cho Chi phí, Báo cáo, Trình chiếu */
 const BASE=["SL","CP","THO"];
 const METRIC_HELP={SL:"Sản lượng = tổng 6 nhóm (đơn vị dịch vụ)",CP:"Chi phí: Target = định mức, Thực đạt = thực chi (đ)",THO:"Số thợ BDĐK: Target = định biên, Thực đạt = hiện có"};
 QC.forEach(q=>METRIC_HELP[q.key]=q.name+" ("+q.unit+"): Target = KPI, Thực đạt = kết quả");
@@ -791,14 +792,14 @@ function vCP(){
   const col=(h,get,fmt,cmp)=>({h,f:(us,m)=>cell(us,m,{get,fmt},{cmp})});
   const lo=cpLoai();
   const prodRow=(phi,loai,cls,label)=>{const c=cpGet(u,m,phi,loai);if(!c||!c.sp)return"";const p=pp?cmpP(C,cpGet(u,pp),u)&&cpGet(u,pp,phi,loai):null;
-    return `<tr class="${cls}"><td class="l">${label}</td><td>${fN(c.sp)}</td><td>${fN(c.don)}</td><td>${fM(c.thuong)}</td><td>${fM(c.cp-c.thuong-(c.gia_von||0))}</td><td>${c.gia_von?fM(c.gia_von):"–"}</td><td><b>${fM(c.cp)}</b></td><td><b>${fN(c.cpu)}đ</b><br>${pp?chg(c.cpu,p?.cpu,{rev:true}):""}</td><td>${fN(c.dt/c.sp)}đ</td><td>${fM(c.ln)}</td><td style="color:${c.pln<.15?"var(--bad)":"inherit"}"><b>${fP(c.pln)}</b></td></tr>`};
+    return `<tr class="${cls}"><td class="l">${label}</td><td>${fN(c.sp)}</td><td>${fN(c.don)}</td><td>${fM(c.thuong)}</td><td>${fM(c.cp-c.thuong-(c.gia_von||0))}</td><td>${c.gia_von?fM(c.gia_von):"–"}</td><td><b>${fM(c.cp)}</b></td><td><b>${fN(c.cpu)}đ</b><br>${pp?chg(c.cpu,p?.cpu,{rev:true}):""}</td><td>${fN(c.dt/c.sp)}đ</td><td>${fM(c.ln)}</td><td style="color:${c.pln<LN_TGT?"var(--bad)":"inherit"}"><b>${fP(c.pln)}</b></td></tr>`};
   let prodRows="";for(const phi of["Miễn phí","Có phí"]){const ls=lo.filter(x=>x[0]===phi);if(!ls.length)continue;
     prodRows+=prodRow(phi,null,"reg",phi==="Miễn phí"?"BẢO DƯỠNG – TRONG ĐMX (gói miễn phí)":"DỊCH VỤ – NGOÀI ĐMX (có phí)");for(const[,l]of ls)prodRows+=prodRow(phi,l,"",esc(l))}
   const comp=CPK.map(([k,n,c])=>({name:n,a:C[k]})).sort((a,b)=>b.a-a.a);
   return `<div class="grid kpis">
    ${kp(monthsOf(m).includes(CFG.cur)&&ST.year===2026?"Tổng chi phí (dự kiến)":"Tổng chi phí",fM(C.cp),"",`${monthsOf(m).includes(CFG.cur)&&ST.year===2026?`T${CFG.cur} đến ngày ${denTxt(u)} quy đổi cả tháng · `:""}${fN(C.sp)} sản phẩm · ${fN(C.don)} đơn${dm?` · định mức ${fM(dm)}`:""}`,cl(C.cp,P?.cp,{rev:true}))}
    ${kp("Chi phí / sản phẩm",fN(C.cpu)+"đ","",`Thưởng thợ ${fN(C.thuong/C.sp)}đ · còn lại ${fN((C.cp-C.thuong)/C.sp)}đ`,cl(C.cpu,P?.cpu,{rev:true}))}
-   ${kp("Lợi nhuận",fM(C.ln),"",`Doanh thu tính LN ${fM(C.dt)} · tỷ lệ LN <b>${fP(C.pln)}</b>`,cl(C.ln,P?.ln),C.ln<0?"var(--bad)":"var(--ok)")}
+   ${kp("Lợi nhuận",fM(C.ln),"",`Doanh thu tính LN ${fM(C.dt)} · % LNTT <b>${fP(C.pln)}</b> / target ≥ ${fN(LN_TGT*100)}% ${pill(C.pln==null?null:C.pln>=LN_TGT)}`,cl(C.ln,P?.ln),C.pln<LN_TGT?"var(--bad)":"var(--ok)")}
    ${kp("Chi phí / doanh thu",fP(C.dt?C.cp/C.dt:null),"",`Thưởng thợ chiếm ${fP(C.thuong/C.cp)} chi phí`,pp&&P&&P.dt?`<div class="tg">${chg(C.cp/C.dt,P.cp/P.dt,{abs:v=>fD(v*100,1)+" điểm",rev:true})} so ${isPer(m)?"kỳ trước":"tháng trước"} (${prevLbl(pp)})</div>`:"")}
   </div>
   <div class="grid two" style="margin-top:12px">
@@ -814,9 +815,9 @@ function vCP(){
    col("Chi phí / SP",c=>c.cpu,v=>fN(v)+"đ",{rev:true}),
    col("DT tính LN",c=>c.dt,fM),
    col("Lợi nhuận",c=>c.ln,fM,{}),
-   col("% LN",c=>c.pln,v=>`<b>${fP(v)}</b>`,{abs:v=>fD(v*100,1)+" điểm"})].concat(dm?[{h:"Định mức",f:(us,m)=>{const t=sum(us,m,"CP")[0],c=cpGet(us,m);return `<td>${fM(t)}${t&&c?`<br>${pill(c.cp<=t,"TRONG ĐM","VƯỢT")}`:""}</td>`}}]:[]),m,"cp")}
+   col(`% LNTT <div class="code">target ≥ ${fN(LN_TGT*100)}%</div>`,c=>c.pln,v=>`<b style="color:${v<LN_TGT?"var(--bad)":"var(--ok)"}">${fP(v)}</b>`,{abs:v=>fD(v*100,1)+" điểm"})].concat(dm?[{h:"Định mức",f:(us,m)=>{const t=sum(us,m,"CP")[0],c=cpGet(us,m);return `<td>${fM(t)}${t&&c?`<br>${pill(c.cp<=t,"TRONG ĐM","VƯỢT")}`:""}</td>`}}]:[]),m,"cp")}
   <div class="sec">CHI PHÍ THEO SẢN PHẨM <small>${perLbl(m)} · ${scopeName()} · cách trình bày như sheet CODE TỔNG</small></div>
-  <div class="tw"><table><thead><tr><th class="l">Sản phẩm</th><th>SP</th><th>Đơn</th><th>Thưởng thợ</th><th>Chi phí khác</th><th>Giá vốn còn lại</th><th>Tổng chi phí</th><th>Chi phí / SP</th><th>Giá bán TB / SP</th><th>Lợi nhuận</th><th>% LN</th></tr></thead><tbody>${prodRows}</tbody></table></div>
+  <div class="tw"><table><thead><tr><th class="l">Sản phẩm</th><th>SP</th><th>Đơn</th><th>Thưởng thợ</th><th>Chi phí khác</th><th>Giá vốn còn lại</th><th>Tổng chi phí</th><th>Chi phí / SP</th><th>Giá bán TB / SP</th><th>Lợi nhuận</th><th>% LNTT <div class="code">target ≥ ${fN(LN_TGT*100)}%</div></th></tr></thead><tbody>${prodRows}</tbody></table></div>
   <p style="color:var(--muted);font-size:12px">Cách tính (skill tinh-chi-phi-bddk, theo file ${esc(REAL_CP.src||"CHI PHÍ BẢO DƯỠNG")}): mỗi dòng data thô TMS T${REAL_CP.months.join(", T")}/${REAL_CP.year}${cpDen(m)?` (đến ${cpDen(m)})`:""} có sản phẩm bảo dưỡng; sản phẩm, thưởng, doanh thu chia đều cho các thợ trong “Danh sách giao hàng”; tỉnh theo kho điều phối.
    Thưởng thợ: lõi lọc 30.000đ lõi đầu tiên của vận đơn, 7.000đ mỗi lõi sau; VS máy lạnh 60.000đ; máy giặt cửa trên 150.000đ, cửa trước 300.000đ… · Xăng: xăng/SP của từng kho trong file chi phí · BHXH 5.501đ/SP · Chi phí QL 11.290đ/SP · Tổng đài, marketing theo loại × có phí/miễn phí · Phụ cấp vật tư 5% thưởng · Thưởng phục vụ 4.000đ/SP · Chi phí cố định 1% thưởng · Lõi lọc có phí (ngoài ĐMX): tổng chi phí = giá vốn trọn gói 103.000đ/lõi, đã gồm nhân công và mọi khoản trên, áp cho mọi tháng; “giá vốn còn lại” = 103.000đ trừ các khoản đã liệt kê.
    Doanh thu tính LN: gói miễn phí 100.000đ (máy lạnh) / 60.000đ (lõi) mỗi SP; có phí = giá bán chưa VAT. Thưởng và xăng là số ước tính (data doanh thu không có cột thưởng/xăng): so file chi phí T10 (1–15/10) tổng chi phí lệch +0,9%. Đơn giá BHXH, QL, xăng lấy từ file chi phí T10, áp cho mọi tháng. Vùng Đông Nam Bộ có số T10, T11, T12 (chờ data TMS T7–T9); tổng nhiều vùng không so kỳ trước khi chỉ một kỳ có vùng này.</p>`;
@@ -1196,9 +1197,9 @@ function bcGoal(k,us,i,D,c){const so=new Date(ST.year,i,0).getDate();
   if(k==="dt"||k==="sl"){const t=k==="dt"?dtSum(us,i)[0]:sum(us,i,"SL")[0];return{t:t?(k==="dt"?fM(t):fN(t)):"–",r:t&&c!=null?c/t:null,ok:t&&c!=null?c/t>=D/so:null,td:D/so}}
   if(k==="bk"){const t=bkT(i,us);return{t:fP(t),r:c&&t?c.r/t:null,ok:c?c.r>=t:null}}
   if(k==="tg")return{t:c&&c.kpi?fD(c.kpi,1)+" ph":"–",r:c&&c.kpi?c.tb/c.kpi:null,ok:c&&c.kpi?c.tb<=c.kpi*(1+(REAL_TG?REAL_TG.tol:.2)):null};
-  return{t:"% LN ≥ 15%",r:null,ok:c?c.ln>=0&&c.p>=.15:null}}
+  return{t:`% LNTT ≥ ${fN(LN_TGT*100)}%`,r:null,ok:c?c.ln>=0&&c.p>=LN_TGT:null}}
 const bcEv=(k,ok)=>ok==null?"–":k==="dt"||k==="sl"?(ok?"KỊP TIẾN ĐỘ":"CHẬM TIẾN ĐỘ"):ok?"ĐẠT":"CHƯA ĐẠT";
-const PP_NOTE={dt:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",sl:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",bk:"Bán kèm = đơn bán kèm ÷ khách hàng thợ BDĐK phục vụ (lọc trùng; T1–T10 chia cho số đơn); tăng/giảm tính bằng điểm %.",tg:"Năng suất = thời gian thực hiện TB (phút/SP), giảm là tốt; đạt khi lũy kế không chậm hơn KPI quá 20%.",ln:"LN = DT tính LN − chi phí BDĐK; đạt khi có lãi và % LN từ 15% trở lên."};
+const PP_NOTE={dt:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",sl:"Đánh giá: % target tháng đã đạt so tiến độ ngày trong tháng.",bk:"Bán kèm = đơn bán kèm ÷ khách hàng thợ BDĐK phục vụ (lọc trùng; T1–T10 chia cho số đơn); tăng/giảm tính bằng điểm %.",tg:"Năng suất = thời gian thực hiện TB (phút/SP), giảm là tốt; đạt khi lũy kế không chậm hơn KPI quá 20%.",ln:`LN = DT tính LN − chi phí BDĐK; đạt khi % LNTT từ ${fN(LN_TGT*100)}% trở lên.`};
 function buildDeck(){
   const R=bcPer();if(!R)return[];
   const ks=bcSel().k,{i,D}=R,mm=R.m==="m",U=scopeUnits(),dl=d=>`${d}/${i}`,nm=k=>BC_K.find(x=>x[0]===k)[1],NM=k=>nm(k).toUpperCase(),RL=bcRecent(R).reverse(),dv=mm?"THÁNG":R.m==="w"?"TUẦN":"NGÀY";
@@ -1233,8 +1234,8 @@ function buildDeck(){
       if(gs.length)slides.push({sec:`${n}. NĂNG SUẤT THEO NHÓM HÀNG – ${den}`,note:"Thời gian thực hiện TB (phút/SP), giảm là tốt. Ô đỏ: lũy kế chậm hơn KPI quá 20%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 THỜI GIAN THỰC HIỆN THEO NHÓM HÀNG (phút/SP)`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:R.a,w:85+wx},{h:R.b,w:85+wx},{h:"Tăng/giảm",w:110},...(mm?[]:[{h:`Lũy kế 1–${dl(D)}`,w:100}]),{h:"KPI",w:75},{h:"Lệch KPI",w:85},{h:"SP lũy kế",w:85}],
         rows:gs.map(g=>{const c=C[g],r=c.kpi?c.tb/c.kpi:null;return[nameC(g),cellT(t(A[g]),{b:true}),cellT(t(B[g])),cellT(bcTx(chg(A[g]&&A[g].tb,B[g]&&B[g].tb,{rev:true}))),...(mm?[]:[cellT(t(c),{b:true})]),cellT(c.kpi?fD(c.kpi,1):"–"),r==null?cellT("–"):okC(`${r>=1?"+":""}${fD((r-1)*100,1)}%`,r<=1+tol,{a:"right"}),cellT(fN(c.n))]})}}]})}
     if(k==="ln"){const A=bcLnG(U,R.A),B=bcLnG(U,R.B),C=bcLnG(U,R.C),gs=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
-      if(gs.length)slides.push({sec:`${n}. LỢI NHUẬN THEO NHÓM HÀNG – ${den}`,note:"LN = DT tính LN − chi phí BDĐK. Ô đỏ: lỗ hoặc % LN dưới 15%.",panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 LỢI NHUẬN THEO NHÓM HÀNG`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:R.m==="d"?`LN ${R.la}`:R.a,w:90+wx/4},{h:R.m==="d"?`LN ${R.lb}`:R.b,w:90+wx/4},{h:"Tăng/giảm",w:105},...(mm?[]:[{h:`LN lũy kế 1–${dl(D)}`,w:100}]),{h:mm?"% LN":"% LN lũy kế",w:85},{h:"DT tính LN",w:85},{h:"Chi phí",w:85},{h:"SP",w:60}],
-        rows:gs.map(g=>{const a=A[g],b=B[g],c=C[g],[f,l]=g.split("|");return[nameC(`${l} (${f})`),cellT(a?fM(a.ln):"–",{b:true}),cellT(b?fM(b.ln):"–"),cellT(bcTx(chg(a&&a.ln,b&&b.ln))),...(mm?[]:[cellT(fM(c.ln),{b:true})]),okC(fP(c.p),c.ln>=0&&c.p>=.15,{a:"right"}),cellT(fM(c.dt)),cellT(fM(c.cp)),cellT(fN(c.sp))]})}}]})}
+      if(gs.length)slides.push({sec:`${n}. LỢI NHUẬN THEO NHÓM HÀNG – ${den}`,note:`LN = DT tính LN − chi phí BDĐK. Ô đỏ: % LNTT dưới target ${fN(LN_TGT*100)}%.`,panels:[{x:18,y:97,w:924,h:410,label:`${n}.4 LỢI NHUẬN THEO NHÓM HÀNG`,table:{fs:gs.length>16?9:11,fill:1,cols:[{h:"Nhóm hàng",w:230,a:"left"},{h:R.m==="d"?`LN ${R.la}`:R.a,w:90+wx/4},{h:R.m==="d"?`LN ${R.lb}`:R.b,w:90+wx/4},{h:"Tăng/giảm",w:105},...(mm?[]:[{h:`LN lũy kế 1–${dl(D)}`,w:100}]),{h:mm?"% LN":"% LN lũy kế",w:85},{h:"DT tính LN",w:85},{h:"Chi phí",w:85},{h:"SP",w:60}],
+        rows:gs.map(g=>{const a=A[g],b=B[g],c=C[g],[f,l]=g.split("|");return[nameC(`${l} (${f})`),cellT(a?fM(a.ln):"–",{b:true}),cellT(b?fM(b.ln):"–"),cellT(bcTx(chg(a&&a.ln,b&&b.ln))),...(mm?[]:[cellT(fM(c.ln),{b:true})]),okC(fP(c.p),c.ln>=0&&c.p>=LN_TGT,{a:"right"}),cellT(fM(c.dt)),cellT(fM(c.cp)),cellT(fN(c.sp))]})}}]})}
   });
   return slides;
 }
@@ -1436,7 +1437,7 @@ function bcLnG(us,S){const R={};if(!S.length||!REAL_CP||!REAL_CP.ddp)return R;fo
   const o={};for(const g in R){const[c,t,s]=R[g];o[g]={ln:t-c,cp:c,dt:t,sp:s,p:t?(t-c)/t:null}}return o}
 function bcLnTab(us,R){const i=R.i,A=bcLnG(us,R.A),B=bcLnG(us,R.B),C=bcLnG(us,R.C),ks=Object.keys(C).sort((x,y)=>C[y].ln-C[x].ln);
   if(!ks.length)return `<p class="code">Chưa có lợi nhuận theo nhóm hàng cho tháng ${i} (có từ T10/2026).</p>`;
-  const red=v=>v&&(v.ln<0||v.p<.15)?' style="color:var(--bad)"':"",nm=g=>{const[f,l]=g.split("|");return `${esc(l)} <span class="code">${esc(f)}</span>`};
+  const red=v=>v&&(v.ln<0||v.p<LN_TGT)?' style="color:var(--bad)"':"",nm=g=>{const[f,l]=g.split("|");return `${esc(l)} <span class="code">${esc(f)}</span>`};
   const tr=ks.map(g=>{const a=A[g],b=B[g],c=C[g];return `<tr><td class="l">${nm(g)}</td><td${red(a)}><b>${a?fM(a.ln):"–"}</b> <span class="code">${a?fP(a.p):""}</span></td><td>${b?fM(b.ln)+` <span class="code">${fP(b.p)}</span>`:"–"}</td><td>${chg(a&&a.ln,b&&b.ln)}</td>${R.m==="m"?"":`<td${red(c)}><b>${fM(c.ln)}</b></td>`}<td${red(c)}><b>${fP(c.p)}</b></td><td>${fM(c.dt)}</td><td>${fM(c.cp)}</td><td>${fN(c.sp)}</td></tr>`}).join("");
   return `<div class="tw"><table><thead><tr><th class="l">Nhóm hàng</th><th>LN ${R.la}</th><th>LN ${R.lb}</th><th>Tăng/giảm</th>${R.m==="m"?"":`<th>LN lũy kế 1–${R.D}</th>`}<th>% LN lũy kế</th><th>DT tính LN</th><th>Chi phí</th><th>SP</th></tr></thead><tbody>${tr}</tbody></table></div>`}
 /* chi tiết nhân viên khi bấm kho (người dùng yêu cầu 22/12/2026): NVM.dd[id][tháng][ngày]=[đơn,SL,DT,bán kèm]; REAL_TG.ddn[id]["tháng|ngày"]=[SP hợp lệ, Σ phút, SP có KPI, Σ KPI]; có 2 tháng gần nhất */
@@ -1551,7 +1552,7 @@ function vBC(){
     if(k==="tg"){const tol=REAL_TG?REAL_TG.tol:.2;val=a?fD(a.tb,1):"–";unit=a?`<small>phút/SP · KPI ${fD(a.kpi,1)} · ${fN(a.n)} SP hợp lệ</small>`:"";
       lk=c?`Lũy kế 1–${D}/${i}: <b>${fD(c.tb,1)}</b> phút/SP · KPI ${fD(c.kpi,1)}${c.kpi?` (${c.tb>=c.kpi?"+":""}${fD((c.tb/c.kpi-1)*100,1)}%)`:""} · SP chậm hơn KPI >20%: ${fP(c.ck?c.ch/c.ck:null)}${sl(chg(c.tb,cp&&cp.tb,{rev:true}))}`:"Chưa có số thời gian thực hiện theo ngày.";if(c&&c.kpi)ok=c.tb<=c.kpi*(1+tol)}
     if(k==="ln"){val=a?fM(a.ln):"–";unit=a?`<small>% LN ${fP(a.p)} · DT ${fM(a.dt)} · CP ${fM(a.cp)}</small>`:"";
-      lk=c?`Lũy kế 1–${D}/${i}: <b>${fM(c.ln)}</b> · % LN <b>${fP(c.p)}</b>${sl(chg(c.ln,cp&&cp.ln))}`:"Chưa có chi phí theo ngày.";if(c)ok=c.ln>=0&&c.p>=.15}
+      lk=c?`Lũy kế 1–${D}/${i}: <b>${fM(c.ln)}</b> · % LNTT <b>${fP(c.p)}</b> / target ≥ ${fN(LN_TGT*100)}%${sl(chg(c.ln,cp&&cp.ln))}`:"Chưa có chi phí theo ngày.";if(c)ok=c.ln>=0&&c.p>=LN_TGT}
     const ck=pm?bcCum(k,u,pm,Dp):null;if(!mm)lk+=`</div><div class="tg">Cùng kỳ T${pm||"–"}${pm?` (1–${Dp}/${pm})`:""}: ${bcCumShow(k,ck)} · lũy kế T${i} ${bcCumChg(k,c,ck)}`;
     return `<div class="card kpi ${ok===true?"s-ok":ok===false?"s-bad":""}"><div class="lab">${n} · ${R.la}</div><div class="val">${val} ${k==="bk"||k==="ns"||k==="tg"||k==="ln"?unit:`<small>${unit}</small>`}</div>
       <div class="tg">${R.b}: ${bcShow(k,b)} · ${bcChg(k,a,b)}</div><div class="tg">${lk}</div></div>`}).join("");
@@ -1580,7 +1581,7 @@ function vBC(){
   <div class="sec">THEO VÙNG / TỈNH <small>${R.m==="d"?"riêng ":""}${R.la} so với ${R.lb} · kho xếp theo ${esc(BC_K.find(x=>x[0]===kS)[1].toLowerCase())} ${kS==="bk"?`lũy kế 1–${dl(D)}`:R.la}, tốt nhất đứng đầu · bấm vào kho để xem từng nhân viên</small></div>
   <div class="tw"><table><thead><tr><th class="l" rowspan="2">Phạm vi</th>${head}</tr><tr>${head2}</tr></thead><tbody>${rows}</tbody></table></div>
   ${BC.k.includes("tg")?`<div class="sec">NĂNG SUẤT THEO NHÓM HÀNG · ${esc(scopeName())} <small>thời gian thực hiện (phút/SP) ${R.la} so với ${R.lb}${mm?"":` và lũy kế 1–${D}/${i}`} so KPI</small></div>${bcTgTab(u,R)}`:""}
-  ${BC.k.includes("ln")?`<div class="sec">LỢI NHUẬN THEO NHÓM HÀNG · ${esc(scopeName())} <small>LN = DT tính LN − chi phí BDĐK; ${R.la} so với ${R.lb}${mm?"":` và lũy kế 1–${D}/${i}`}; đỏ khi lỗ hoặc % LN dưới 15%</small></div>${bcLnTab(u,R)}`:""}
+  ${BC.k.includes("ln")?`<div class="sec">LỢI NHUẬN THEO NHÓM HÀNG · ${esc(scopeName())} <small>LN = DT tính LN − chi phí BDĐK; ${R.la} so với ${R.lb}${mm?"":` và lũy kế 1–${D}/${i}`}; đỏ khi % LNTT dưới target ${fN(LN_TGT*100)}%</small></div>${bcLnTab(u,R)}`:""}
   ${mm?"":`<div class="sec">LŨY KẾ SO CÙNG KỲ THÁNG TRƯỚC <small>${pm?`1–${D}/${i} so với 1–${Dp}/${pm}`:"tháng trước chưa có số theo ngày"}</small></div>
   <div class="tw"><table><thead><tr><th class="l" rowspan="2">Phạm vi</th>${BC.k.map(k=>`<th colspan="3">${BC_K.find(x=>x[0]===k)[1]}${k==="bk"?" (tỷ lệ)":k==="tg"?" (phút/SP)":""}</th>`).join("")}</tr>
   <tr>${BC.k.map(()=>`<th>T${i} (1–${D})</th><th>T${pm||"–"} (1–${Dp||"–"})</th><th>Tăng/giảm</th>`).join("")}</tr></thead><tbody>${rowsCK}</tbody></table></div>`}
